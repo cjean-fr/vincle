@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Type-check every file of the generated project, not only `server.tsx`: the Bun and Node `tsconfig.json` no longer restrict `include`, and the Deno `check` task runs `deno check` on the whole project.
 - Print the package version with `--version`: it printed 0.9.0 while the package is 0.10.0. A test now compares it with `package.json`.
 - Generated dev servers listen on localhost only, not on all network interfaces (the default of `Bun.serve`, `Deno.serve` and Node's `listen`).
 
