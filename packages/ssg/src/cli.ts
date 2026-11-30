@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { loadConfigFromFile, mergeConfig } from "vite";
+import { loadConfigFromFile, mergeConfig, type ConfigEnv } from "vite";
 
 import type { SsgConfig, SsgConfigEnv } from "./config.js";
 
@@ -76,7 +76,7 @@ export async function runCli(args: string[]): Promise<void> {
   const config = await loadSsgConfig(
     root,
     {
-      command: command === "dev" ? "serve" : "build",
+      command: command === "dev" ? "serve" : "generate",
       mode: values.mode ?? (command === "dev" ? "development" : "production"),
     },
     values.config,
@@ -172,7 +172,8 @@ export async function loadSsgConfig(
           context: { file: path.resolve(root, explicit) },
         });
       }
-      const loaded = await loadConfigFromFile(env, file, root, "silent");
+      // Vite only forwards the environment to the config factory; "generate" is ours.
+      const loaded = await loadConfigFromFile(env as ConfigEnv, file, root, "silent");
       if (!loaded)
         throw failure("The SSG configuration could not be loaded", {
           reason: "INVALID_CONFIG",

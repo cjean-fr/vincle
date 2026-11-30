@@ -135,11 +135,52 @@ workflow: the uploaded artifact is served as is, without a Jekyll build.
 
 ```yaml
 # .github/workflows/deploy.yml, in a job with pages: write and id-token: write
-- run: npm run build
+- run: npm run generate
 - uses: actions/upload-pages-artifact@v5
   with:
     path: dist
 - uses: actions/deploy-pages@v5
+```
+
+### Netlify
+
+Netlify resolves directory indexes and picks up a root `404.html` on its own:
+it is served with a 404 status for any path that does not resolve to a file.
+Deploy the directory with `npx netlify deploy --dir=dist --prod`, or point a
+Git integration's publish directory at `dist`:
+
+```toml
+# netlify.toml
+[build]
+  command = "npm run generate"
+  publish = "dist"
+```
+
+Place `_headers` and `_redirects` files in `public/`: they are copied to the
+output root and honoured.
+
+### Vercel
+
+Vercel resolves directory indexes too, and serves a root `404.html` with a 404
+status for any request that matches no file, without configuration. Set the
+output directory in `vercel.json`, which a Git integration and the `vercel`
+CLI both read; headers and redirects live in the same file:
+
+```json
+{
+  "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ]
+}
 ```
 
 ## Serving under a base path

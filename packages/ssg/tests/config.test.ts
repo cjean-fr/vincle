@@ -27,8 +27,8 @@ test("defineConfig keeps object identity and contextually types sync/async facto
   const factory = defineConfig(async ({ command, mode }) => ({
     site: `https://${command}-${mode}.test`,
   }));
-  expect(await factory({ command: "build", mode: "production" })).toEqual({
-    site: "https://build-production.test",
+  expect(await factory({ command: "generate", mode: "production" })).toEqual({
+    site: "https://generate-production.test",
   });
   const typeContracts = () => {
     // @ts-expect-error MIME mappings use dotted extension keys.
@@ -45,9 +45,9 @@ test("loads TypeScript helpers and async command/mode-specific configuration", a
   await writeFile(path.join(directory, "helper.ts"), 'export const site = "https://example.test";');
   await writeFile(
     path.join(directory, "ssg.config.ts"),
-    'import {site} from "./helper.ts"; export default async ({command,mode}) => ({site, src: command === "build" ? "pages" : mode});',
+    'import {site} from "./helper.ts"; export default async ({command,mode}) => ({site, src: command === "generate" ? "pages" : mode});',
   );
-  expect(await loadSsgConfig(directory, { command: "build", mode: "production" })).toEqual({
+  expect(await loadSsgConfig(directory, { command: "generate", mode: "production" })).toEqual({
     site: "https://example.test",
     src: "pages",
   });
@@ -56,10 +56,10 @@ test("defaults without a config and rejects explicit missing or invalid configur
   const directory = await root();
   expect(await loadSsgConfig(directory, { command: "serve", mode: "development" })).toEqual({});
   await expect(
-    loadSsgConfig(directory, { command: "build", mode: "production" }, "missing.ts"),
+    loadSsgConfig(directory, { command: "generate", mode: "production" }, "missing.ts"),
   ).rejects.toMatchObject({ reason: "INVALID_CONFIG" });
   await writeFile(path.join(directory, "ssg.config.ts"), 'export default "invalid";');
   await expect(
-    loadSsgConfig(directory, { command: "build", mode: "production" }),
+    loadSsgConfig(directory, { command: "generate", mode: "production" }),
   ).rejects.toMatchObject({ reason: "INVALID_CONFIG" });
 });

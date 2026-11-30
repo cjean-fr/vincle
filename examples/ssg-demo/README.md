@@ -8,7 +8,7 @@ A minimal static site built with [`@vincle/ssg`](https://vincle.cjean.fr/integra
 
 ```sh
 npm install
-npm run build   # writes dist/
+npm run generate   # writes dist/
 npm run dev     # development server
 ```
 

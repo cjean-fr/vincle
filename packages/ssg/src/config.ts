@@ -1,5 +1,3 @@
-import type { ConfigEnv } from "vite";
-
 import type { DevOptions } from "./dev.js";
 import type { SsgOptions } from "./types.js";
 
@@ -7,7 +5,11 @@ import type { SsgOptions } from "./types.js";
 export interface SsgConfig extends SsgOptions {
   dev?: Pick<DevOptions, "vite" | "notFound" | "redirects" | "statuses" | "mimeTypes">;
 }
-export type SsgConfigEnv = Pick<ConfigEnv, "command" | "mode">;
+/** Environment handed to a config factory: "serve" under `ssg dev`, "generate" under `ssg generate`. */
+export interface SsgConfigEnv {
+  command: "serve" | "generate";
+  mode: string;
+}
 export type SsgConfigFactory = (env: SsgConfigEnv) => SsgConfig | Promise<SsgConfig>;
 export type SsgConfigExport = SsgConfig | Promise<SsgConfig> | SsgConfigFactory;
 

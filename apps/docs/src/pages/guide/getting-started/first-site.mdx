@@ -31,7 +31,7 @@ bun add @vincle/ssg
 {
   "scripts": {
     "dev": "ssg dev",
-    "build": "ssg generate"
+    "generate": "ssg generate"
   }
 }
 ```
@@ -115,7 +115,7 @@ import it.
 ## Preview, then publish
 
 `npm run dev` serves the site on `http://127.0.0.1:4321` and reloads the page
-on every change. `npm run build` writes `dist/`: copy that directory to any
+on every change. `npm run generate` writes `dist/`: copy that directory to any
 static host. Until the build succeeds, `dist/` keeps the previous version.
 
 ## When a page cannot be static

@@ -31,7 +31,7 @@ including MDX syntax. There is no browser runtime or hydration added by SSG.
 Install `@vincle/ssg`, then use its `ssg` executable:
 
 ```json
-{ "scripts": { "dev": "ssg dev", "build": "ssg generate" } }
+{ "scripts": { "dev": "ssg dev", "generate": "ssg generate" } }
 ```
 
 The CLI automatically loads `ssg.config.ts` (also `.mts`, `.js`, `.mjs`,
@@ -61,7 +61,7 @@ export default defineConfig({
 `defineConfig` is an identity helper with typed `SsgConfig`, `SsgConfigEnv`
 and `SsgConfigFactory` exports. It accepts a plain object, a promise, or a
 sync/async function receiving `{ command, mode }`; command is `serve` for dev
-and `build` for production, matching Vite. Shared fields use `SsgOptions`;
+and `generate` for `ssg generate`. Shared fields use `SsgOptions`;
 `dev` is development-only. Vite asset settings still belong in `vite.config`.
 Projects whose renderers use Bun APIs run the executable with
 `bun run --bun ssg dev` / `bun run --bun ssg generate`; the package CLI also works with Node.

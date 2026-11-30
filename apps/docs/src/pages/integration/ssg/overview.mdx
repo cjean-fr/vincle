@@ -44,7 +44,7 @@ add the two commands of the `ssg` executable to `package.json`:
 {
   "scripts": {
     "dev": "ssg dev",
-    "build": "ssg generate"
+    "generate": "ssg generate"
   }
 }
 ```
@@ -82,7 +82,7 @@ export default function Home() {
 ```
 
 `npm run dev` serves the site on `http://127.0.0.1:4321` and reloads the browser
-when a source changes. `npm run build` writes it to `dist/`.
+when a source changes. `npm run generate` writes it to `dist/`.
 
 ## From files to URLs
 

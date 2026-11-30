@@ -5,7 +5,7 @@
   "main": "dev.js",
   "scripts": {
     "dev": "ssg dev",
-    "build": "ssg generate"
+    "generate": "ssg generate"
   },
   "dependencies": {
     "@vincle/core": "0.10.0",
