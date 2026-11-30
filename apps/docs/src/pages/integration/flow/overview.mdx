@@ -87,6 +87,23 @@ const stream = renderToStream(() => <Page />, NativeAdapter);
   not the order they appear in the page.
 - A `<Defer>` nested in another one is sent after its parent.
 
+## Browser support
+
+The wire format has a native implementation: Chromium since Chrome and Edge
+150, Chrome for Android 158. Firefox and WebKit have not shipped it, and
+[caniuse](https://caniuse.com/wf-template-for) puts current coverage at about
+67% of global usage.
+
+That splits the promise, so it is worth stating precisely:
+
+- with `WebPlatformAdapter`, **no JavaScript reaches the browser** on a browser
+  that implements the format;
+- everywhere else, `NativeAdapter` keeps its ~1.5 kB polyfill.
+
+The honest sentence is "zero JS on compatible browsers, a polyfill otherwise",
+and the compatible set grows as Blink ships. Check the
+[adapter table](/integration/flow/recipes#adapters) before choosing one.
+
 ## See it live
 
 The frame below is not a replay: a Netlify Edge Function runs this exact code
