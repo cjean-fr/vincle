@@ -30,9 +30,13 @@ a small native polyfill, HTMX, Turbo, or ESI.
 
 Its future is tied to the
 [declarative partial updates](https://github.com/WICG/declarative-partial-updates)
-specification: as the proposal moves, Flow's API and wire format will move
-with it, with breaking changes between releases. Try it, give feedback, but
-don't build anything you can't refactor on it.
+specification. The format is no longer only a proposal: Chromium implements it
+natively since Chrome and Edge 150, and Chrome for Android 158
+([caniuse](https://caniuse.com/wf-template-for), about 67% of global usage).
+Firefox and WebKit have not shipped it, so the auto-injected polyfill still
+carries those visitors. As the specification moves, Flow's API and wire format
+will move with it, with breaking changes between releases. Try it, give
+feedback, but don't build anything you can't refactor on it.
 
 ## Packages
 
