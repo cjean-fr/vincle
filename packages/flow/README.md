@@ -5,6 +5,10 @@
 > [declarative partial updates](https://github.com/WICG/declarative-partial-updates)
 > specification and will change with it, with breaking changes between
 > releases.
+>
+> The wire format is native in Chromium (Chrome and Edge 150+, Chrome for
+> Android 158+); Firefox and WebKit fall back to the auto-injected polyfill.
+> Live support: [caniuse](https://caniuse.com/wf-template-for).
 
 Deferred fragments and streaming for `@vincle/core`. Send the page shell first,
 then patch in content as it becomes ready. Also supports static generation
