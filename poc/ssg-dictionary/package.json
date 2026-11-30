@@ -1,0 +1,9 @@
+{
+  "name": "vincle-ssg-dictionary-poc",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts --site ../../apps/docs/dist",
+    "serve": "bun serve.ts --site ../../apps/docs/dist"
+  }
+}
