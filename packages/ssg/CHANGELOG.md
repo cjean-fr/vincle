@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Widen the optional `satori` peer range from `^0.63.2` to `>=0.55.0 <0.65.0`, the versions social cards were run against. 0.55.0 is the floor because the bundled Inter font is WOFF2 and `satori` 0.54 and older reject it (`Unsupported OpenType signature wOF2`); 0.64.3 is the latest release. From 0.64.0 the card PNGs differ slightly from 0.63 at the glyph edges, with the same layout.
+- Develop against `satori` 0.64.3, which pins `fflate` 0.7.5 and clears an advisory on `fflate` (GHSA-px8p-9vwx-vf98, an infinite loop on malformed ZIP64 data).
+
 ## 0.6.1 — 2026-11-27
 
 - Update the MDX compiler `satteri` from `^0.10.5` to `^0.11.7`. For a `0.x` package the old range did not accept 0.11, so installing `@vincle/ssg` now resolves satteri 0.11.
