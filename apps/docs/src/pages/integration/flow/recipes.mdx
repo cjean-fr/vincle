@@ -81,9 +81,12 @@ generated URLs, no JavaScript.
 **WebPlatformAdapter** is the standard WICG format with no polyfill: the initial
 HTML holds a named range with fallback content, and a matching
 `<template for="…">` later in the response replaces it as the browser parses
-it. It needs native browser support; Google's
+it. It needs native browser support; where the engine lacks it, keep
+`NativeAdapter` and its polyfill. Which engines support it today is tracked by
+[caniuse](https://caniuse.com/wf-template-for), not listed here, because that
+list changes with every release. Google's
 [declarative partial updates article](https://developer.chrome.com/docs/web-platform/declarative-partial-updates)
-covers the motivation and browser support.
+covers the motivation.
 
 **EsiAdapter** encodes placeholders as `<esi:include>` elements, resolved by an
 ESI-capable CDN or reverse proxy (Varnish, Akamai, Fastly) before the page

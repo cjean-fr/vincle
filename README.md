@@ -30,9 +30,14 @@ a small native polyfill, HTMX, Turbo, or ESI.
 
 Its future is tied to the
 [declarative partial updates](https://github.com/WICG/declarative-partial-updates)
-specification: as the proposal moves, Flow's API and wire format will move
-with it, with breaking changes between releases. Try it, give feedback, but
-don't build anything you can't refactor on it.
+specification. The wire format has two delivery paths, and the difference is
+only the client runtime: the native encoding, with no JavaScript at all, and
+the same encoding plus a small polyfill where the engine does not implement it.
+Which engines implement it today is tracked by
+[caniuse](https://caniuse.com/wf-template-for) rather than listed here. As the
+specification moves, Flow's API and wire format will move with it, with
+breaking changes between releases. Try it, give feedback, but don't build
+anything you can't refactor on it.
 
 ## Packages
 

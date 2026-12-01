@@ -87,6 +87,25 @@ const stream = renderToStream(() => <Page />, NativeAdapter);
   not the order they appear in the page.
 - A `<Defer>` nested in another one is sent after its parent.
 
+## Browser support
+
+The format has two delivery paths, and the difference is only the client
+runtime:
+
+- with `WebPlatformAdapter`, **no JavaScript reaches the browser**: the markup
+  is applied by the engine itself;
+- with `NativeAdapter`, the same markup ships with a small polyfill that takes
+  over where the engine does not implement it.
+
+This page lists no versions and no coverage on purpose: which engines implement
+the format today, and how far it reaches, is tracked by
+[caniuse](https://caniuse.com/wf-template-for), which stays current as engines
+ship. The sentence to quote is "zero JS on compatible browsers, a polyfill
+otherwise".
+
+See the [adapter table](/integration/flow/recipes#adapters) for the merge types
+each one accepts.
+
 ## See it live
 
 The frame below is not a replay: a Netlify Edge Function runs this exact code

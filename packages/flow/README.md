@@ -5,6 +5,10 @@
 > [declarative partial updates](https://github.com/WICG/declarative-partial-updates)
 > specification and will change with it, with breaking changes between
 > releases.
+>
+> The wire format has a native path and a polyfilled one: `NativeAdapter`
+> covers both, `WebPlatformAdapter` requires the native one. Which engines
+> implement it today: [caniuse](https://caniuse.com/wf-template-for).
 
 Deferred fragments and streaming for `@vincle/core`. Send the page shell first,
 then patch in content as it becomes ready. Also supports static generation
