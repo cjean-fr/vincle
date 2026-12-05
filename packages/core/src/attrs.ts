@@ -1,7 +1,7 @@
 import { ERR_FUNCTION_ATTR, vincleError } from "./errors.js";
 import { escapeAttr, isSafeScheme } from "./escape.js";
 import { isAnimationTag } from "./tag.js";
-import { RawString, RawUrl } from "./types.js";
+import { isRawString, isRawUrl, RawString } from "./types.js";
 
 // ── camelCase → kebab-case ──────────────────────────────────────────
 // Shared by SVG attribute names and style property names: the same boundary
@@ -457,7 +457,7 @@ function attrFragment(
 
   // Checked before style/class: a RawString is an object, so testing it after
   // would iterate its own keys as if it were a style bag.
-  if (value instanceof RawString) {
+  if (isRawString(value)) {
     return `${prefix}${attrName}="${rawAttrValue(value.value)}"`;
   }
 
@@ -465,7 +465,7 @@ function attrFragment(
   // `raw()` this cannot be used to smuggle markup, and a `RawUrl` on a
   // non-URL attribute is just a string. The branch answers no position
   // differently, which is why it needs no `url`.
-  if (value instanceof RawUrl) {
+  if (isRawUrl(value)) {
     return `${prefix}${attrName}="${escapeAttr(value.value)}"`;
   }
 

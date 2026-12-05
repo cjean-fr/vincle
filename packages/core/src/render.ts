@@ -11,8 +11,7 @@ import {
 } from "./escape.js";
 import { isVoidElement, serializeElement, serializeVoidElement } from "./serialize.js";
 import { childNamespace, NS_HTML, type Namespace } from "./tag.js";
-import { providerMarker, RawString, VNode, type ProvideFn } from "./types.js";
-import { TemplateNode } from "./types.js";
+import { isRawString, isTemplateNode, isVNode, providerMarker, type ProvideFn } from "./types.js";
 
 /**
  * Render a JSX tree to an HTML string. Text is escaped; only `raw()` is not.
@@ -69,13 +68,13 @@ function writeChildless(tag: string, attrStr: string): string {
 export function renderNode(vnode: unknown, ns: Namespace): string | Promise<string> {
   // Fast path for leaves and `RawString`: saves 3.5 to 7.6% on `text`, `stack`, `realworld`.
   if (typeof vnode !== "object" || vnode === null) return renderLeaf(vnode, undefined);
-  if (vnode instanceof RawString) return vnode.value;
+  if (isRawString(vnode)) return vnode.value;
 
   if (vnode instanceof Promise) {
     return vnode.then((v) => renderNode(v, ns));
   }
   if (Array.isArray(vnode)) return renderChildrenAsync(vnode, undefined, ns);
-  if (vnode instanceof VNode) {
+  if (isVNode(vnode)) {
     if (typeof vnode.tag === "function") {
       const comp = vnode.tag;
       const provide = (comp as unknown as { [providerMarker]?: ProvideFn })[providerMarker];
@@ -141,7 +140,7 @@ export function renderNode(vnode: unknown, ns: Namespace): string | Promise<stri
     }
     return writeChildless(tag, attrStr);
   }
-  if (vnode instanceof TemplateNode) {
+  if (isTemplateNode(vnode)) {
     const result = vnode.render(ns);
     return result instanceof Promise ? result.then((value) => value.value) : result.value;
   }
@@ -301,14 +300,14 @@ function renderChild(
   return renderNode(child, ns);
 }
 
-const isElementNode = (v: unknown): boolean => v instanceof VNode && typeof v.tag === "string";
+const isElementNode = (v: unknown): boolean => isVNode(v) && typeof v.tag === "string";
 
 /** `renderNode` with the rawtext rule attached, kept apart so the hot path has no `rawtextTag` parameter. */
 function renderRawtextChild(child: unknown, rawtextTag: string): string | Promise<string> {
   if (child instanceof Promise) return child.then((r) => renderRawtextChild(r, rawtextTag));
-  if (child instanceof TemplateNode) return renderNode(child, NS_HTML);
+  if (isTemplateNode(child)) return renderNode(child, NS_HTML);
   // Components are invoked here so their result keeps the rule.
-  if (child instanceof VNode) {
+  if (isVNode(child)) {
     // `renderChild` only guards the direct child: an element arriving through a
     // promise, array or component return must not be called as a component.
     if (typeof child.tag === "string") return renderNode(child, NS_HTML);

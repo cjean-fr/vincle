@@ -2,7 +2,7 @@ import type { Namespace } from "./tag.js";
 // ── VNode ──────────────────────────────────────────────────────────────────
 //
 // Defined here (not in `jsx-runtime.ts`) because both `render.ts` and
-// `jsx-runtime.ts` test `instanceof VNode`; living in the module both already
+// `jsx-runtime.ts` test `isVNode`; living in the module both already
 // import keeps the dependency acyclic.
 
 /**
@@ -114,6 +114,49 @@ export class TemplateNode implements Promise<RawString> {
     return this.then().finally(onfinally);
   }
 }
+
+// ── Brands ─────────────────────────────────────────────────────────────────
+//
+// `instanceof` compares against one copy of a class, so two copies of
+// `@vincle/core` in a dependency tree (a pinned transitive version, a bundle
+// that inlines it, a second realm) cannot recognise each other's nodes: a
+// `VNode` built by copy A reached copy B's renderer as an unknown object and
+// came out as "[object Object]". Each class instead carries, on its prototype,
+// a `Symbol.for` key from the global registry, the same symbol in every copy.
+// Unlike a shape test, a brand is not something JSON or plain data can carry.
+// Only code that sets the symbol can, and that code is `@vincle/core`.
+
+/** @internal */
+export const VNODE_BRAND = Symbol.for("vincle.vnode");
+/** @internal */
+export const RAW_STRING_BRAND = Symbol.for("vincle.raw-string");
+/** @internal */
+export const RAW_URL_BRAND = Symbol.for("vincle.raw-url");
+/** @internal */
+export const TEMPLATE_NODE_BRAND = Symbol.for("vincle.template-node");
+
+const stamp = (cls: { prototype: object }, key: symbol): void => {
+  Object.defineProperty(cls.prototype, key, { value: true });
+};
+stamp(VNode, VNODE_BRAND);
+stamp(RawString, RAW_STRING_BRAND);
+stamp(RawUrl, RAW_URL_BRAND);
+stamp(TemplateNode, TEMPLATE_NODE_BRAND);
+
+const hasBrand = (v: unknown, brand: symbol): boolean =>
+  v !== null && typeof v === "object" && (v as Record<symbol, unknown>)[brand] === true;
+
+/** @internal */
+export const isVNode = (v: unknown): v is VNode => v instanceof VNode || hasBrand(v, VNODE_BRAND);
+/** @internal */
+export const isRawString = (v: unknown): v is RawString =>
+  v instanceof RawString || hasBrand(v, RAW_STRING_BRAND);
+/** @internal */
+export const isRawUrl = (v: unknown): v is RawUrl =>
+  v instanceof RawUrl || hasBrand(v, RAW_URL_BRAND);
+/** @internal */
+export const isTemplateNode = (v: unknown): v is TemplateNode =>
+  v instanceof TemplateNode || hasBrand(v, TEMPLATE_NODE_BRAND);
 
 /**
  * Key under which a component carries its own render: the tree walk calls it

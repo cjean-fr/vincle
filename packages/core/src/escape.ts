@@ -1,5 +1,5 @@
 import { ERR_FUNCTION_AS_TEXT, ERR_VNODE_AS_TEXT, vincleError } from "./errors.js";
-import { RawString, RawUrl, VNode } from "./types.js";
+import { isRawString, isRawUrl, isVNode } from "./types.js";
 
 const RE_ESCAPE_HTML = /[&<>]/;
 
@@ -366,11 +366,11 @@ export function renderLeaf(v: unknown, rawtextTag: string | undefined): string {
     return rawtextTag === undefined ? escapeContent(v) : escapeRawTagContent(v, rawtextTag);
   if (v === null || v === undefined || typeof v === "boolean") return "";
   if (typeof v === "number" || typeof v === "bigint") return String(v);
-  if (v instanceof RawString) return v.value;
+  if (isRawString(v)) return v.value;
   // A `RawUrl` in content position is text, not markup: `rawUrl` vouches for a
   // scheme, and a URL has none to vouch for here. Rendered through the ordinary
   // leaf policy, which is the whole difference between it and `raw()`.
-  if (v instanceof RawUrl) {
+  if (isRawUrl(v)) {
     return rawtextTag === undefined
       ? escapeContent(v.value)
       : escapeRawTagContent(v.value, rawtextTag);
@@ -397,7 +397,7 @@ export function valueToText(v: unknown): string {
   // silently. The message says what to do instead: naming only what the reader
   // can act on: `valueToText` and `renderNode` are internal, and sending someone
   // looking for a symbol they cannot import is worse than saying less.
-  if (v instanceof VNode) {
+  if (isVNode(v)) {
     throw vincleError(
       "[vincle/core] A VNode reached a text position: use it as JSX (<Comp />), not interpolated as {comp}.",
       ERR_VNODE_AS_TEXT,
