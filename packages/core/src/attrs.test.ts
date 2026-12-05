@@ -53,6 +53,16 @@ describe("serializeAttr: the value taxonomy", () => {
     ["data-active", false, 'data-active="false"'],
     // Text escaping.
     ["title", "a & b < c", 'title="a &amp; b &lt; c"'],
+    // Non-strings are coerced with String() before escaping: the string form
+    // of an Error or a boxed String can never break out of the attribute.
+    [
+      "title",
+      new Error('x" onmouseover="alert(1)'),
+      'title="Error: x&quot; onmouseover=&quot;alert(1)"',
+    ],
+    ["title", new String("a & b"), 'title="a &amp; b"'],
+    // URL safety judges the coerced string too.
+    ["href", new Error("javascript:alert(1)"), 'href="#blocked"'],
     // RawString: the developer's escape hatch, verbatim.
     ["title", raw("<b>trusted</b>"), 'title="<b>trusted</b>"'],
     // Numbers.

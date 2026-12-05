@@ -457,6 +457,8 @@ describe("one leaf taxonomy, three entry points", () => {
     -42n,
     raw("<b>trusted</b>"),
     raw(""),
+    new Error("<img src=x onerror=alert(1)>"),
+    new String("<b>x</b>"),
     { toString: () => "custom object" },
     new Date(0),
     Symbol("s"),

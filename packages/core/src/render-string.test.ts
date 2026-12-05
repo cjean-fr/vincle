@@ -15,6 +15,18 @@ describe("renderToString (async)", () => {
     expect(await renderToString(v)).toBe("<div>42</div>");
   });
 
+  test("an Error or boxed String child is coerced, then escaped", async () => {
+    // Regression: the leaf contract is `escapeContent(String(v))`, in that
+    // order. Escaping before coercing (or not escaping a non-string at all)
+    // renders the string form of the child as raw markup.
+    expect(
+      await renderToString(jsx("div", { children: new Error("<img src=x onerror=alert(1)>") })),
+    ).toBe("<div>Error: &lt;img src=x onerror=alert(1)&gt;</div>");
+    expect(await renderToString(jsx("div", { children: new String("<b>x</b>") }))).toBe(
+      "<div>&lt;b&gt;x&lt;/b&gt;</div>",
+    );
+  });
+
   test("component returning Promise<VNode>", async () => {
     function AsyncComp() {
       return Promise.resolve(jsx("span", { children: "loaded" }));
