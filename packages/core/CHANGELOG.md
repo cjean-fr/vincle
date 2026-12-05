@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Bound sibling concurrency: once a sibling suspends, the remaining siblings start through a window of 1024 at a time instead of all at once, so a `.map()` over many thousands of async components no longer starts every render at the same time. Lists of up to 1024 siblings behave as before. Starts still follow document order and the output still joins in document order, on the tree walk and the precompiled-template and array paths alike. One consequence: a rejection still surfaces at once and siblings in flight still settle in the background, but siblings the window had not reached yet no longer start after the render has rejected.
 - Handle primitive template holes directly while preserving escaping and deferred object evaluation.
 - Join synchronous siblings without allocating a promise for each string after a sibling suspends.
 

@@ -18,7 +18,8 @@ import { TemplateNode } from "./types.js";
  * Render a JSX tree to an HTML string. Text is escaped; only `raw()` is not.
  *
  * Components may be async. Sibling subtrees start in document order and run
- * concurrently once one of them suspends; the output is joined in document
+ * concurrently once one of them suspends, at most 1024 at a time; the output
+ * is joined in document
  * order whatever the completion order. A failure arrives as a rejection,
  * never as a synchronous throw, and rejects as soon as it happens, without
  * waiting for the siblings still in flight.
@@ -183,14 +184,20 @@ function renderChildrenAsync(
 }
 
 /**
- * Finish a child list whose `from - 1`-th element suspended: start every
- * remaining sibling, then join in document order.
+ * The most sibling subtrees rendered at once once one of them suspends: the
+ * rest start as in-flight siblings settle, so a `.map()` over thousands of
+ * async components stays bounded instead of starting every sibling at once.
+ */
+const MAX_CONCURRENT_SIBLINGS = 1024;
+
+/**
+ * Finish a child list whose `from - 1`-th element suspended: start the
+ * remaining siblings through the bounded window, then join in document order.
  *
  * **Siblings run concurrently, output stays in document order.** `Scope` is
  * shared per render and not arbitrated: a sibling that sets a value after
  * awaiting races with other siblings. Ordered coordination goes through
- * `<Defer>` / `<Slot>` in `@vincle/flow`. A rejection rejects the render
- * immediately; handlers stay attached, so late failures are swallowed.
+ * `<Defer>` / `<Slot>` in `@vincle/flow`.
  */
 function renderChildrenFrom(
   prefix: string,
@@ -200,61 +207,84 @@ function renderChildrenFrom(
   rawtextTag: string | undefined,
   ns: Namespace,
 ): Promise<string> {
-  const parts: Array<string | Promise<string>> = [pending];
-  for (let i = from; i < children.length; i++) {
-    let part: string | Promise<string>;
-    try {
-      part = renderChild(children[i], rawtextTag, ns);
-    } catch (error) {
-      // A synchronous throw becomes a rejection so the remaining siblings still start.
-      part = Promise.reject(error);
+  return settleCapped(children.length - from + 1, (index) =>
+    index === 0 ? pending : renderChild(children[from + index - 1], rawtextTag, ns),
+  ).then((values) => {
+    let out = prefix;
+    for (const value of values) {
+      out = rawtextTag === undefined ? out + value : joinRawTagContent(out, value, rawtextTag);
     }
-    parts.push(part);
-  }
-  return settleInDocumentOrder(prefix, parts, rawtextTag);
-}
-
-async function settleInDocumentOrder(
-  prefix: string,
-  parts: Array<string | Promise<string>>,
-  rawtextTag: string | undefined,
-): Promise<string> {
-  const values = await settleConcurrent(parts);
-  let out = prefix;
-  for (const value of values) {
-    out = rawtextTag === undefined ? out + value : joinRawTagContent(out, value, rawtextTag);
-  }
-  return out;
+    return out;
+  });
 }
 
 /**
- * Resolve every part to its value, in list order. The first rejection *in
- * time* rejects the whole. Siblings still in flight settle quietly (not
- * cancelled, only dropped). Shared by the tree walk, template holes and array holes.
+ * Resolve `count` parts to their values, in list order. `start(index)` renders
+ * one part; at most MAX_CONCURRENT_SIBLINGS promises are in flight at
+ * once, so the rest start as earlier ones settle (a part that renders
+ * synchronously never occupies a slot). The first rejection *in time* rejects
+ * the whole: parts still in flight settle quietly (not cancelled, only
+ * dropped), and parts not yet started never start. Shared by the tree walk,
+ * template holes and array holes.
  *
  * @internal
  */
-export function settleConcurrent(parts: Array<string | Promise<string>>): Promise<string[]> {
+export function settleCapped(
+  count: number,
+  start: (index: number) => string | Promise<string>,
+): Promise<string[]> {
   return new Promise((resolve, reject) => {
-    const values = Array.from<string>({ length: parts.length });
-    let remaining = parts.length;
-    if (remaining === 0) {
+    const values = Array.from<string>({ length: count });
+    if (count === 0) {
       resolve(values);
       return;
     }
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i]!;
-      if (typeof part === "string") {
-        values[i] = part;
-        remaining--;
-        continue;
+    let remaining = count;
+    let inFlight = 0;
+    let next = 0;
+    let settled = false;
+    const pump = (): void => {
+      while (!settled && next < count && inFlight < MAX_CONCURRENT_SIBLINGS) {
+        const index = next++;
+        let part: string | Promise<string>;
+        try {
+          part = start(index);
+        } catch (error) {
+          // A synchronous throw becomes a rejection so the window still opens
+          // for the siblings already started.
+          part = Promise.reject(error);
+        }
+        if (typeof part === "string") {
+          values[index] = part;
+          if (--remaining === 0) {
+            settled = true;
+            resolve(values);
+            return;
+          }
+          continue;
+        }
+        inFlight++;
+        part.then(
+          (value) => {
+            inFlight--;
+            if (settled) return;
+            values[index] = value;
+            if (--remaining === 0) {
+              settled = true;
+              resolve(values);
+            } else {
+              pump();
+            }
+          },
+          (error: unknown) => {
+            if (settled) return;
+            settled = true;
+            reject(error);
+          },
+        );
       }
-      part.then((value) => {
-        values[i] = value;
-        if (--remaining === 0) resolve(values);
-      }, reject);
-    }
-    if (remaining === 0) resolve(values);
+    };
+    pump();
   });
 }
 
@@ -262,7 +292,7 @@ export function settleConcurrent(parts: Array<string | Promise<string>>): Promis
  * Run steps in document order: each starts after the previous one completes,
  * and a rejection stops the rest. The callback receives the accumulated text
  * and returns its replacement. The engine's own sibling lists use
- * `settleConcurrent` instead.
+ * `settleCapped` instead.
  *
  * @internal
  */

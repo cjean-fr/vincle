@@ -10,7 +10,7 @@ import {
 } from "./errors.js";
 import { escapeContent, isAsyncIterable, isIterable, valueToText } from "./escape.js";
 import { ownChildren } from "./props.js";
-import { renderNode, settleConcurrent } from "./render.js";
+import { renderNode, settleCapped } from "./render.js";
 import { isVoidElement, voidChildrenMessage } from "./serialize.js";
 import { invalidTagMessage, isValidTag, NS_HTML, type Namespace } from "./tag.js";
 import { renderElementAttr } from "./template-attrs.js";
@@ -196,19 +196,11 @@ async function escapeArrayFrom(
   arr: unknown[],
   from: number,
 ): Promise<RawString> {
-  // Same rule as `renderChildrenFrom`. A synchronous throw becomes a rejection
-  // so the remaining elements still start.
-  const parts: Array<string | Promise<string>> = [pending];
-  for (let i = from; i < arr.length; i++) {
-    let part: string | Promise<string>;
-    try {
-      part = renderValue(arr[i]);
-    } catch (error) {
-      part = Promise.reject(error);
-    }
-    parts.push(part);
-  }
-  return new RawString(prefix + (await settleConcurrent(parts)).join(""));
+  // Same rule as `renderChildrenFrom`: concurrent through the bounded window.
+  const texts = await settleCapped(arr.length - from + 1, (index) =>
+    index === 0 ? pending : renderValue(arr[from + index - 1]),
+  );
+  return new RawString(prefix + texts.join(""));
 }
 
 /**
@@ -420,18 +412,10 @@ function renderTemplateAsync(
     return typeof firstPart === "string" ? finishFirst(firstPart) : firstPart.then(finishFirst);
   // Concurrent tail, same rule as `renderChildrenFrom`. `appendHole` runs at
   // join time: it reads the accumulated prefix, which only exists in order.
-  const parts: Array<string | Promise<string>> = [firstPart];
-  for (let i = from; i < values.length; i++) {
-    let part: string | Promise<string>;
-    try {
-      part = renderAt(values[i], i);
-    } catch (error) {
-      part = Promise.reject(error);
-    }
-    parts.push(part);
-  }
   return (async () => {
-    const texts = await settleConcurrent(parts);
+    const texts = await settleCapped(values.length - from + 1, (index) =>
+      index === 0 ? firstPart : renderAt(values[from + index - 1], from + index - 1),
+    );
     let out = prefix;
     for (let j = 0; j < texts.length; j++) {
       out = appendHole(out, texts[j]!) + (templates[from + j] ?? "");
