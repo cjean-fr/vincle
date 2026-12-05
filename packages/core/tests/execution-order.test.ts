@@ -1,17 +1,18 @@
 import { describe, expect, test } from "bun:test";
 
 import { jsx, jsxEscape, jsxTemplate } from "../src/jsx-runtime.js";
-import { settleConcurrent, renderToString } from "../src/render.js";
+import { settleCapped, renderToString } from "../src/render.js";
 import { Scope } from "../src/scope.js";
 
 /**
  * Siblings render concurrently; output stays in document order.
  *
  * The engine starts children left to right. As long as every child is
- * synchronous that is the whole story. The first time a child suspends, every
- * remaining sibling starts as well, and their asynchronous work overlaps.
- * Whatever the completion order, the emitted document keeps the document
- * order: a slow first sibling never pushes a fast second one out of place.
+ * synchronous that is the whole story. The first time a child suspends, the
+ * remaining siblings start through a bounded window (1024 at a time) and
+ * their asynchronous work overlaps. Whatever the completion order, the
+ * emitted document keeps the document order: a slow first sibling never
+ * pushes a fast second one out of place.
  *
  * Scope is shared by the whole render and the engine does not arbitrate it:
  * a write made before a component's first await is visible to every sibling
@@ -237,7 +238,7 @@ const orderedPaths: [string, (children: unknown[]) => unknown][] = [
 
 for (const [name, build] of orderedPaths) {
   describe(`${name}: concurrent async tail`, () => {
-    test("every sibling starts once one suspends; output keeps document order", async () => {
+    test("siblings start once one suspends; output keeps document order", async () => {
       const calls: string[] = [];
       const Writer = (value: string) => async () => {
         calls.push(`${value}:start`);
@@ -317,22 +318,75 @@ describe("mixed concurrent parts", () => {
   test("keeps synchronous gaps in document order", async () => {
     const first = Promise.withResolvers<string>();
     const last = Promise.withResolvers<string>();
-    const rendered = settleConcurrent([first.promise, "", "middle", last.promise, "tail"]);
+    const parts: Array<string | Promise<string>> = [
+      first.promise,
+      "",
+      "middle",
+      last.promise,
+      "tail",
+    ];
+    const rendered = settleCapped(parts.length, (i) => parts[i]!);
     last.resolve("last");
     first.resolve("first");
     expect(await rendered).toEqual(["first", "", "middle", "last", "tail"]);
-    expect(await settleConcurrent(["a", "", "b"])).toEqual(["a", "", "b"]);
-    expect(await settleConcurrent([])).toEqual([]);
+    expect(await settleCapped(3, (i) => ["a", "", "b"][i]!)).toEqual(["a", "", "b"]);
+    expect(await settleCapped(0, () => "unused")).toEqual([]);
   });
 
   test("rejects before an earlier pending part settles and handles late failures", async () => {
     const first = Promise.withResolvers<string>();
     const last = Promise.withResolvers<string>();
     const failure = new Error("first failure");
-    const rendered = settleConcurrent([first.promise, "middle", last.promise]);
+    const parts: Array<string | Promise<string>> = [first.promise, "middle", last.promise];
+    const rendered = settleCapped(parts.length, (i) => parts[i]!);
     last.reject(failure);
     await expect(rendered).rejects.toBe(failure);
     first.reject(new Error("late failure"));
     await Promise.resolve();
+  });
+});
+
+describe("bounded sibling window", () => {
+  for (const [name, build] of orderedPaths) {
+    test(`${name}: at most 1024 suspended siblings run at once, starts keep document order`, async () => {
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const starts: number[] = [];
+      const Child = (i: number) => async () => {
+        starts.push(i);
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await later(null, 5);
+        inFlight--;
+        return String(i);
+      };
+      const children = [
+        "pre",
+        ...Array.from({ length: 1100 }, (_, i) => jsx(Child(i), {})),
+        "post",
+      ];
+      const tag = name === "rawtext tree walk" ? "script" : "p";
+      const html = await renderToString(build(children));
+      const joined = Array.from({ length: 1100 }, (_, i) => String(i)).join("");
+      expect(html).toBe(`<${tag}>pre${joined}post</${tag}>`);
+      expect(maxInFlight).toBe(1024);
+      expect(starts).toEqual(Array.from({ length: 1100 }, (_, i) => i));
+    });
+  }
+
+  test("a rejection stops the siblings that never started", async () => {
+    const starts: number[] = [];
+    const Fail = () => later("x", 5).then(() => Promise.reject(new Error("fast-fail")));
+    const Child = (i: number) => async () => {
+      starts.push(i);
+      await later(null, 50);
+      return String(i);
+    };
+    const children = [jsx(Fail, {}), ...Array.from({ length: 1100 }, (_, i) => jsx(Child(i), {}))];
+    await expect(renderToString(jsx("p", { children }))).rejects.toThrow("fast-fail");
+    // The window held the rejecting sibling plus 1023 more; the rest never start.
+    expect(starts).toEqual(Array.from({ length: 1023 }, (_, i) => i));
+    // Let the in-flight siblings settle quietly before the test ends.
+    await later(null, 100);
   });
 });
