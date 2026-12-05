@@ -15,7 +15,15 @@ import { isVoidElement, voidChildrenMessage } from "./serialize.js";
 import { invalidTagMessage, isValidTag, NS_HTML, type Namespace } from "./tag.js";
 import { renderElementAttr } from "./template-attrs.js";
 import { holeNamespace } from "./template-namespace.js";
-import { VNode, raw, RawString, TemplateNode } from "./types.js";
+import {
+  VNode,
+  raw,
+  RawString,
+  TemplateNode,
+  isRawString,
+  isTemplateNode,
+  isVNode,
+} from "./types.js";
 
 // ── One renderer: every element becomes a VNode; the tree walk renders it ──
 
@@ -114,8 +122,8 @@ export function jsxEscape(
   v: unknown,
 ): RawString | VNode | TemplateNode | Promise<RawString | VNode> {
   if (typeof v === "string") return new RawString(escapeContent(v));
-  if (v instanceof RawString) return v;
-  if (v instanceof VNode) return v;
+  if (isRawString(v)) return v;
+  if (isVNode(v)) return v;
   if (Array.isArray(v)) return hasDeferredChild(v) ? jsxEscapeDeferred(v) : escapeArray(v);
   if (v !== null && (typeof v === "object" || typeof v === "function")) return jsxEscapeDeferred(v);
   return new RawString(valueToText(v));
@@ -124,7 +132,7 @@ export function jsxEscape(
 function hasDeferredChild(values: unknown[]): boolean {
   for (const value of values) {
     if (Array.isArray(value) && hasDeferredChild(value)) return true;
-    if (value !== null && value !== undefined && !(value instanceof RawString)) {
+    if (value !== null && value !== undefined && !isRawString(value)) {
       if (typeof value === "object" || typeof value === "function") return true;
     }
   }
@@ -137,7 +145,7 @@ export function jsxEscapeDeferred(
 ): RawString | VNode | TemplateNode | Promise<RawString | VNode> {
   // Objects and functions may run user code during coercion: keep that inside
   // the Provider and after earlier component siblings.
-  if (v === null || (typeof v !== "object" && typeof v !== "function") || v instanceof RawString)
+  if (v === null || (typeof v !== "object" && typeof v !== "function") || isRawString(v))
     return jsxEscape(v);
   return new TemplateNode((ns = NS_HTML) => {
     const rendered = renderNode(v, ns);
@@ -157,7 +165,7 @@ function escapeArray(arr: unknown[]): RawString | Promise<RawString> {
       out += escapeContent(value);
       continue;
     }
-    if (value instanceof RawString) {
+    if (isRawString(value)) {
       out += value.value;
       continue;
     }
@@ -169,7 +177,7 @@ function escapeArray(arr: unknown[]): RawString | Promise<RawString> {
     if (part instanceof Promise) {
       return escapeArrayFrom(out, part.then(renderEscaped), arr, i + 1);
     }
-    if (part instanceof VNode || part instanceof TemplateNode) {
+    if (isVNode(part) || isTemplateNode(part)) {
       const rendered = renderNode(part, NS_HTML);
       if (rendered instanceof Promise) {
         return escapeArrayFrom(out, rendered, arr, i + 1);
@@ -278,7 +286,7 @@ export function jsxStatic(templates: ArrayLike<string>): RawString {
 
 /** The body `jsxTemplate` and `jsxTemplateDeferred` share. */
 function renderTemplate(templates: ArrayLike<string>, values: unknown[]): RawString | TemplateNode {
-  if (values.length === 1 && values[0] instanceof RawString && values[0].value !== "")
+  if (values.length === 1 && isRawString(values[0]) && values[0].value !== "")
     return new RawString((templates[0] ?? "") + values[0].value + (templates[1] ?? ""));
   let out = templates[0] ?? "";
   for (let i = 0; i < values.length; i++) {
@@ -288,7 +296,7 @@ function renderTemplate(templates: ArrayLike<string>, values: unknown[]): RawStr
       out = appendHole(out, escapeContent(v));
     } else if (typeof v === "number" || typeof v === "bigint") {
       out += v;
-    } else if (v instanceof RawString) {
+    } else if (isRawString(v)) {
       out = appendHole(out, v.value);
     } else if (v === null || v === undefined || typeof v === "boolean") {
       out = appendHole(out, "");
@@ -324,7 +332,7 @@ export function jsxTemplateDeferred(
       return rendered instanceof Promise ? rendered.then(finish) : finish(rendered);
     });
   }
-  if (values.length === 1 && values[0] instanceof TemplateNode) {
+  if (values.length === 1 && isTemplateNode(values[0])) {
     const value = values[0];
     const prefix = templates[0] ?? "";
     const suffix = templates[1] ?? "";
@@ -381,9 +389,9 @@ function resumeAfter(
  */
 function isDeferredValue(v: unknown): boolean {
   return (
-    v instanceof TemplateNode ||
+    isTemplateNode(v) ||
     v instanceof Promise ||
-    v instanceof VNode ||
+    isVNode(v) ||
     Array.isArray(v) ||
     isIterable(v) ||
     isAsyncIterable(v) ||
@@ -431,19 +439,19 @@ function renderTemplateAsync(
  * see `isDeferredValue`.
  */
 function renderValue(v: unknown, ns: Namespace = NS_HTML): string | Promise<string> {
-  if (v instanceof TemplateNode) {
+  if (isTemplateNode(v)) {
     const rendered = v.render(ns);
     return rendered instanceof Promise ? rendered.then((value) => value.value) : rendered.value;
   }
   if (v instanceof Promise) return v.then((r) => renderValue(r, ns));
-  if (v instanceof VNode) return renderNode(v, ns);
+  if (isVNode(v)) return renderNode(v, ns);
   if (Array.isArray(v) || isIterable(v) || isAsyncIterable(v)) return renderNode(v, ns);
   return valueToText(v);
 }
 
 /** The two shapes `jsxEscape` can settle to, reduced to final text. */
 function renderEscaped(v: RawString | VNode | TemplateNode): string | Promise<string> {
-  return v instanceof RawString ? v.value : renderNode(v, NS_HTML);
+  return isRawString(v) ? v.value : renderNode(v, NS_HTML);
 }
 
 export { jsx, jsxs, Fragment };
