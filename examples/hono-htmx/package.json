@@ -1,0 +1,21 @@
+{
+  "name": "vincle-hono-htmx",
+  "private": true,
+  "type": "module",
+  "main": "dev.js",
+  "scripts": {
+    "dev": "tsx server.tsx",
+    "start": "tsx server.tsx"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@vincle/core": "0.10.0",
+    "hono": "^5.0.0",
+    "htmx.org": "^2.0.11",
+    "tsx": "^4.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  }
+}
