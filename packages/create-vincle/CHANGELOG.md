@@ -1,10 +1,10 @@
 # create-vincle
 
-## 0.10.1 — Unreleased
+## 0.10.1 — 2026-12-08
 
 ### Changed
 
-- Generate projects using `@vincle/core` `^0.10.0` instead of `^0.9.1`.
+- Generate projects using `@vincle/core` `^0.11.0` instead of `^0.9.1`.
 
 ### Fixed
 
