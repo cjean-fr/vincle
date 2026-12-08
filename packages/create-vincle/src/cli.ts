@@ -13,7 +13,7 @@ import {
   type Runtime,
 } from "./runtime";
 
-const VERSION = "0.10.1";
+const VERSION = "0.10.2";
 
 export interface ParsedArgs {
   target?: string;
