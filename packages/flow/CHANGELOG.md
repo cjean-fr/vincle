@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Accept any `@vincle/core` from `0.10.0` up to, but not including, `1.0.0` as a peer. A caret range on a `0.x` package stops at the next minor, so each Core minor needed a new release of this package.
+
 ### Fixed
 
 - Name the flow renderers when `<Defer>`, `<Slot>`, `<Style>` or `<Script>` render outside one (for example through `renderToString()` from `@vincle/core`), with the new code `ERR_VINCLE_FLOW_NO_RENDER`: the error pointed to `Scope.with()`, which does not set flow up.
