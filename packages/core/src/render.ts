@@ -9,7 +9,7 @@ import {
   renderLeaf,
   valueToText,
 } from "./escape.js";
-import { isVoidElement, serializeElement, serializeVoidElement } from "./serialize.js";
+import { serializeChildless, serializeElement } from "./serialize.js";
 import { childNamespace, NS_HTML, type Namespace } from "./tag.js";
 import { isRawString, isTemplateNode, isVNode, providerMarker, type ProvideFn } from "./types.js";
 
@@ -48,13 +48,6 @@ export function renderToString(node: unknown): Promise<string> {
     // A synchronous throw would escape the caller's `.catch()`.
     return Promise.reject(error);
   }
-}
-
-/** An element with no children: the only shape a void tag can take at this point. */
-function writeChildless(tag: string, attrStr: string): string {
-  return isVoidElement(tag)
-    ? serializeVoidElement(tag, attrStr)
-    : serializeElement(tag, attrStr, "");
 }
 
 /**
@@ -127,7 +120,7 @@ export function renderNode(vnode: unknown, ns: Namespace): string | Promise<stri
     if (typeof attrStr !== "string") {
       return attrStr.then(async (resolved) =>
         children === undefined
-          ? writeChildless(tag, resolved)
+          ? serializeChildless(tag, resolved)
           : serializeElement(tag, resolved, await renderChildrenAsync(children, childTag, childNs)),
       );
     }
@@ -139,7 +132,7 @@ export function renderNode(vnode: unknown, ns: Namespace): string | Promise<stri
       }
       return serializeElement(tag, attrStr, content);
     }
-    return writeChildless(tag, attrStr);
+    return serializeChildless(tag, attrStr);
   }
   if (isTemplateNode(vnode)) {
     const result = vnode.render(ns);
