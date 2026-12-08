@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Widen the optional `satori` peer range from `^0.63.2` to `>=0.55.0 <0.65.0`, the versions social cards were run against. 0.55.0 is the floor because the bundled Inter font is WOFF2 and `satori` 0.54 and older reject it (`Unsupported OpenType signature wOF2`); 0.64.3 is the latest release. From 0.64.0 the card PNGs differ slightly from 0.63 at the glyph edges, with the same layout.
-- Develop against `satori` 0.64.3, which pins `fflate` 0.7.5 and clears an advisory on `fflate` (GHSA-px8p-9vwx-vf98, an infinite loop on malformed ZIP64 data).
+- **Breaking**: render social cards with Takumi instead of `satori` and `@resvg/resvg-js`. The optional peers are now `@takumi-rs/core` and `@takumi-rs/helpers` (`^2.22.1`); the `satori` and `@resvg/resvg-js` peers are removed. Cards stay PNG files at the same paths, and the `_og-image` module contract (components, `size`, `variants`, `fonts`) is unchanged. To migrate, run `bun add @takumi-rs/core @takumi-rs/helpers` (or the npm equivalent) and remove `satori` and `@resvg/resvg-js` if nothing else uses them. Takumi lays text out with its own engine, so card pixels and line breaks can differ slightly from `satori`; check your cards after upgrading. Gradients are dithered before the 8-bit conversion, so dark gradients no longer show diagonal bands. Each card now renders in about a fifth of the time and the PNG is about a quarter of the size on the measured test card (1200 × 630, 5 ms and 35 KB against 25 ms and 130 KB).
+- Keep one content-addressed PNG cache entry per card (key: converted tree, size and fonts) instead of a layout entry plus a PNG entry. Existing `node_modules/.cache/vincle-og-images` entries are ignored and can be deleted.
 
 ## 0.6.1 — 2026-11-27
 

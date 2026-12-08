@@ -52,7 +52,7 @@ export type OgImageVariant = OgImageRender | { render: OgImageRender; size?: OgI
 const OG_IMAGE_BASENAME = "_og-image";
 const OG_IMAGE_EXTENSIONS = ["tsx", "jsx", "ts", "js"];
 const DEFAULT_SIZE: OgImageSize = { width: 1200, height: 630 };
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 
 interface LoadedOgImage {
   render: OgImageRender;
@@ -63,18 +63,25 @@ interface LoadedOgImage {
   fontFiles: string[];
 }
 
-/** One engine shape: the subset of satori this renderer relies on. */
-interface Satori {
-  (element: unknown, options: Record<string, unknown>): Promise<string>;
+/** The subset of the Takumi renderer this module relies on. */
+interface TakumiRenderer {
+  render(
+    node: unknown,
+    options: {
+      width: number;
+      height: number;
+      format: "png";
+      dithering: "ordered-bayer";
+    },
+  ): Promise<Uint8Array>;
 }
 
-interface Resvg {
-  new (
-    svg: string,
-    options?: Record<string, unknown>,
-  ): {
-    render(): { asPng(): Uint8Array };
-  };
+interface TakumiCore {
+  Renderer: new (options: { fonts: LoadedOgImage["fonts"] }) => TakumiRenderer;
+}
+
+interface TakumiJsx {
+  fromJsx(element: unknown): Promise<{ node: unknown }>;
 }
 
 /** How Node and Bun phrase an unresolvable import: the requested specifier, quoted. */
@@ -83,8 +90,8 @@ const REQUESTED_MODULE = /Cannot find (?:module|package) ["']([^"']+)["']/;
 /**
  * Only a genuinely absent package gets the install hint; anything else
  * surfaces as-is. The requested specifier must be the targeted package
- * exactly: a nested companion ("@resvg/resvg-js-linux-x64-gnu" under npm,
- * "@resvg+resvg-js@…" store paths under Bun's isolated installs) contains
+ * exactly: a nested companion ("@takumi-rs/core-linux-x64-gnu" under npm,
+ * "@takumi-rs+core@…" store paths under Bun's isolated installs) contains
  * the name as a substring but is a different failure.
  */
 export function isMissingPackage(error: unknown, name: string): boolean {
@@ -104,7 +111,7 @@ function loadEngine<T>(name: string, file: string): Promise<T> {
       `Social cards need the optional "${name}" dependency.`,
       {
         reason: "OG_IMAGE_FAILED",
-        hint: `Install the rendering dependencies next to @vincle/ssg: bun add satori @resvg/resvg-js (or npm install satori @resvg/resvg-js).`,
+        hint: `Install the rendering dependencies next to @vincle/ssg: bun add @takumi-rs/core @takumi-rs/helpers (or npm install @takumi-rs/core @takumi-rs/helpers).`,
         context: { file },
       },
       error,
@@ -112,8 +119,10 @@ function loadEngine<T>(name: string, file: string): Promise<T> {
   });
 }
 
-let satoriModule: Promise<{ default: Satori }> | undefined;
-let resvgModule: Promise<{ Resvg: Resvg }> | undefined;
+let coreModule: Promise<TakumiCore> | undefined;
+let jsxModule: Promise<TakumiJsx> | undefined;
+/** One renderer per loaded module: its fonts are registered once, not per card. */
+const renderers = new WeakMap<LoadedOgImage, TakumiRenderer>();
 
 /**
  * The default card font (Inter, OFL-licensed, Latin subset) ships inside the
@@ -421,10 +430,10 @@ export async function renderOgImages(
   concurrency = 4,
 ): Promise<void> {
   const file = work[0]?.file ?? "";
-  satoriModule ??= loadEngine("satori", file);
-  resvgModule ??= loadEngine("@resvg/resvg-js", file);
-  const satori = (await satoriModule).default;
-  const { Resvg } = await resvgModule;
+  coreModule ??= loadEngine("@takumi-rs/core", file);
+  jsxModule ??= loadEngine("@takumi-rs/helpers/jsx", file);
+  const { Renderer } = await coreModule;
+  const { fromJsx } = await jsxModule;
   const cacheDirectory = path.join(root, "node_modules", ".cache", "vincle-og-images");
   const renderCard = async (
     item: OgImageWork,
@@ -450,9 +459,9 @@ export async function renderOgImages(
               children: element,
             },
           };
-    // Cache before the engine too: layout is the expensive step, so an
-    // unchanged tree skips it entirely, not only the PNG encoding.
-    const layoutKey = createHash("sha256")
+    // The cache key covers everything the pixels depend on: the converted
+    // tree, the size and the font bytes. An unchanged card skips the engine.
+    const key = createHash("sha256")
       .update(CACHE_VERSION)
       .update("\0")
       .update(JSON.stringify(card))
@@ -475,14 +484,20 @@ export async function renderOgImages(
           .join(","),
       )
       .digest("hex");
-    const svg = await cachedText(cacheDirectory, layoutKey, async () =>
-      satori(card, { width: size.width, height: size.height, fonts: item.module.fonts }),
-    );
-    const png = await cachedPng(cacheDirectory, svg, () =>
-      // The layout already holds the text as outlines, so the system fonts
-      // are never read; scanning them for every card costs ~70 ms each.
-      new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng(),
-    );
+    const png = await cachedPng(cacheDirectory, key, async () => {
+      let renderer = renderers.get(item.module);
+      if (!renderer)
+        renderers.set(item.module, (renderer = new Renderer({ fonts: item.module.fonts })));
+      const { node } = await fromJsx(card);
+      // Dither gradients before the 8-bit quantization: a dark gradient only
+      // spans a few dozen levels per channel and bands visibly without it.
+      return renderer.render(node, {
+        width: size.width,
+        height: size.height,
+        format: "png",
+        dithering: "ordered-bayer",
+      });
+    });
     await emit({ path: ogImagePath(item.route, name), content: png });
   };
   const tasks: Array<() => Promise<void>> = [];
@@ -502,45 +517,15 @@ export async function renderOgImages(
 }
 
 /**
- * Content-addressed layout cache: the engine output is reused while the
- * converted tree, fonts, size and cache version stay identical. Same
- * best-effort contract as the PNG cache.
- */
-async function cachedText(
-  directory: string,
-  key: string,
-  render: () => Promise<string>,
-): Promise<string> {
-  const target = path.join(directory, `${key}.svg`);
-  try {
-    const cached = await readFile(target, "utf8");
-    if (cached.startsWith("<svg")) return cached;
-  } catch {
-    // Cold cache or unreadable entry: render below.
-  }
-  const text = await render();
-  try {
-    await mkdir(directory, { recursive: true });
-    const temporary = `${target}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-    await writeFile(temporary, text);
-    await rename(temporary, target);
-  } catch {
-    // Caching is an optimization; the rendered card is still returned.
-  }
-  return text;
-}
-
-/**
- * Content-addressed PNG cache: the card only re-renders when its generated
- * markup changes, so incremental builds stay fast. Best-effort: a cache
- * failure never fails a build.
+ * Content-addressed PNG cache: the card only re-renders when its converted
+ * tree, size or fonts change, so incremental builds stay fast. Best-effort: a
+ * cache failure never fails a build.
  */
 async function cachedPng(
   directory: string,
-  svg: string,
-  render: () => Uint8Array,
+  key: string,
+  render: () => Promise<Uint8Array>,
 ): Promise<Uint8Array> {
-  const key = createHash("sha256").update(CACHE_VERSION).update("\0").update(svg).digest("hex");
   const target = path.join(directory, `${key}.png`);
   try {
     const cached = await readFile(target);
@@ -548,7 +533,7 @@ async function cachedPng(
   } catch {
     // Cold cache or unreadable entry: render below.
   }
-  const png = render();
+  const png = await render();
   try {
     await mkdir(directory, { recursive: true });
     const temporary = `${target}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;

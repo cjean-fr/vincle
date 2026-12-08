@@ -219,7 +219,7 @@ export default () => <div style={{ display: "flex", fontFamily: "Brand" }}>brand
     expectPng(new Uint8Array(await readFile(path.join(root, "dist", "og.png"))));
   }));
 
-test("the caches short-circuit the engine and the encoder on unchanged markup", () =>
+test("the cache short-circuits the engine on an unchanged card", () =>
   fixture(async (root, put) => {
     await put("_layout.tsx", LAYOUT);
     await put("_og-image.tsx", CARD);
@@ -227,13 +227,11 @@ test("the caches short-circuit the engine and the encoder on unchanged markup", 
     await build({ root, assets: false });
     const cacheDirectory = path.join(root, "node_modules", ".cache", "vincle-og-images");
     const first = await readdir(cacheDirectory);
-    const pngEntry = first.find((name) => name.endsWith(".png"))!;
-    const svgEntry = first.find((name) => name.endsWith(".svg"))!;
-    expect(pngEntry).toBeDefined();
-    expect(svgEntry).toBeDefined();
-    const firstPng = new Uint8Array(await readFile(path.join(root, "dist", "og.png")));
+    expect(first.filter((name) => name.endsWith(".png")).length).toBe(1);
+    expect(first.every((name) => name.endsWith(".png"))).toBe(true);
+    const pngEntry = first[0]!;
 
-    // A valid-signature fake PNG in the cache is served as-is: the encoder did not run.
+    // A valid-signature fake PNG in the cache is served as-is: the engine did not run.
     const fakePng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
     await writeFile(path.join(cacheDirectory, pngEntry), fakePng);
     await build({ root, assets: false });
@@ -243,70 +241,61 @@ test("the caches short-circuit the engine and the encoder on unchanged markup", 
       ),
     ).toBe(true);
 
-    // A blank document in the layout cache yields a blank card: the engine did not run.
-    await writeFile(
-      path.join(cacheDirectory, svgEntry),
-      '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"/>',
-    );
-    await build({ root, assets: false });
-    const blankPng = new Uint8Array(await readFile(path.join(root, "dist", "og.png")));
-    expect(Buffer.from(blankPng).equals(Buffer.from(firstPng))).toBe(false);
-    expectPng(blankPng);
-
-    // A markup change re-renders under new keys; old entries are kept.
+    // A card change re-renders under a new key; old entries are kept.
     await put(
       "_og-image.tsx",
       'export default () => <div style={{ display: "flex" }}>changed</div>',
     );
     await build({ root, assets: false });
     expect((await readdir(cacheDirectory)).length).toBeGreaterThan(first.length);
+    expectPng(new Uint8Array(await readFile(path.join(root, "dist", "og.png"))));
   }));
 
 test("only the targeted missing package gets the install hint", () => {
   const nodeMissing = Object.assign(
     new Error(
-      "Cannot find package 'satori' imported from /app/node_modules/@vincle/ssg/dist/og-image.js",
+      "Cannot find package '@takumi-rs/helpers' imported from /app/node_modules/@vincle/ssg/dist/og-image.js",
     ),
     { code: "ERR_MODULE_NOT_FOUND" },
   );
-  expect(isMissingPackage(nodeMissing, "satori")).toBe(true);
+  expect(isMissingPackage(nodeMissing, "@takumi-rs/helpers")).toBe(true);
   // Bun's isolated installs phrase the same absence with the importing file.
   const bunMissing = Object.assign(
-    new Error("Cannot find package 'satori' imported from /repo/packages/ssg/[eval]"),
+    new Error("Cannot find package '@takumi-rs/helpers' imported from /repo/packages/ssg/[eval]"),
     { code: "ERR_MODULE_NOT_FOUND" },
   );
-  expect(isMissingPackage(bunMissing, "satori")).toBe(true);
+  expect(isMissingPackage(bunMissing, "@takumi-rs/helpers")).toBe(true);
   // npm layout: the absent native companion shares the scope, a different failure.
   const npmNested = Object.assign(
     new Error(
-      "Cannot find module '@resvg/resvg-js-linux-x64-gnu' imported from /app/node_modules/@resvg/resvg-js/js-binding.js",
+      "Cannot find module '@takumi-rs/core-linux-x64-gnu' imported from /app/node_modules/@takumi-rs/core/index.js",
     ),
     { code: "ERR_MODULE_NOT_FOUND" },
   );
-  expect(isMissingPackage(npmNested, "@resvg/resvg-js")).toBe(false);
+  expect(isMissingPackage(npmNested, "@takumi-rs/core")).toBe(false);
   // Bun isolated layout: the store path mentions the package, a different failure.
   const bunNested = Object.assign(
     new Error(
-      "Cannot find module '/repo/node_modules/.bun/@resvg+resvg-js-linux-x64-gnu@2.6.2/node_modules/@resvg/resvg-js-linux-x64-gnu/resvgjs.linux-x64-gnu.node'. Please verify that the package.json has a valid \"main\" entry",
+      "Cannot find module '/repo/node_modules/.bun/@takumi-rs+core-linux-x64-gnu@2.22.1/node_modules/@takumi-rs/core-linux-x64-gnu/takumi.linux-x64-gnu.node'. Please verify that the package.json has a valid \"main\" entry",
     ),
     { code: "ERR_MODULE_NOT_FOUND" },
   );
-  expect(isMissingPackage(bunNested, "@resvg/resvg-js")).toBe(false);
+  expect(isMissingPackage(bunNested, "@takumi-rs/core")).toBe(false);
   // Plain npm, native binary missing: the CommonJS loader names the companion
   // and cites the package only in the require stack.
   const npmBrokenBinary = Object.assign(
     new Error(
-      "Cannot find module '@resvg/resvg-js-linux-x64-gnu'\nRequire stack:\n- /app/node_modules/@resvg/resvg-js/js-binding.js\n- /app/node_modules/@resvg/resvg-js/index.js",
+      "Cannot find module '@takumi-rs/core-linux-x64-gnu'\nRequire stack:\n- /app/node_modules/@takumi-rs/core/index.js\n- /app/node_modules/@takumi-rs/core/index.js",
     ),
     { code: "MODULE_NOT_FOUND" },
   );
-  expect(isMissingPackage(npmBrokenBinary, "@resvg/resvg-js")).toBe(false);
+  expect(isMissingPackage(npmBrokenBinary, "@takumi-rs/core")).toBe(false);
   // The same message under the ESM code still names the companion, not the package.
   npmBrokenBinary.code = "ERR_MODULE_NOT_FOUND";
-  expect(isMissingPackage(npmBrokenBinary, "@resvg/resvg-js")).toBe(false);
+  expect(isMissingPackage(npmBrokenBinary, "@takumi-rs/core")).toBe(false);
   // Anything else (a syntax error inside the package, a non-Error) is not an absence.
-  expect(isMissingPackage(new SyntaxError("Unexpected token"), "satori")).toBe(false);
-  expect(isMissingPackage("satori", "satori")).toBe(false);
+  expect(isMissingPackage(new SyntaxError("Unexpected token"), "@takumi-rs/helpers")).toBe(false);
+  expect(isMissingPackage("@takumi-rs/helpers", "@takumi-rs/helpers")).toBe(false);
 });
 
 test("each translated page gets its own card", () =>

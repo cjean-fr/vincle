@@ -66,21 +66,21 @@
     "vite": "catalog:"
   },
   "devDependencies": {
-    "@resvg/resvg-js": "^2.6.2",
+    "@takumi-rs/core": "^2.22.1",
+    "@takumi-rs/helpers": "^2.22.1",
     "@types/node": "catalog:",
-    "satori": "^0.64.3",
     "tsdown": "catalog:",
     "typescript": "catalog:"
   },
   "peerDependencies": {
-    "@resvg/resvg-js": "^2.6.2",
-    "satori": ">=0.55.0 <0.65.0"
+    "@takumi-rs/core": "^2.22.1",
+    "@takumi-rs/helpers": "^2.22.1"
   },
   "peerDependenciesMeta": {
-    "@resvg/resvg-js": {
+    "@takumi-rs/core": {
       "optional": true
     },
-    "satori": {
+    "@takumi-rs/helpers": {
       "optional": true
     }
   },

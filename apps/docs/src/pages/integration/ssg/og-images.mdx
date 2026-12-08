@@ -25,7 +25,6 @@ export default function Card({ title, meta }: OgImageContext) {
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",
-        boxSizing: "border-box",
         width: "100%",
         height: "100%",
         padding: 80,
@@ -42,10 +41,10 @@ export default function Card({ title, meta }: OgImageContext) {
 ```
 
 ```bash
-bun add satori @resvg/resvg-js   # or: npm install satori @resvg/resvg-js
+bun add @takumi-rs/core @takumi-rs/helpers   # or: npm install @takumi-rs/core @takumi-rs/helpers
 ```
 
-The two rendering dependencies are optional peers: add them when you adopt the
+The two rendering dependencies are optional peers (Takumi, a native renderer): add them when you adopt the
 feature. The build points at this install line if they are missing.
 
 ## Inheritance and overrides
@@ -86,7 +85,7 @@ Variant names become file names: lowercase letters, digits and dashes.
 
 ## Fonts
 
-A card needs real font files. Out of the box the package ships Inter (regular
+Cards are written as PNG files. A card needs real font files. Out of the box the package ships Inter (regular
 and bold, Latin subset, OFL-licensed) so a minimal module works immediately.
 For a brand font or other scripts, declare `fonts`; each `path` resolves
 relative to the `_og-image` file, and font files are watched in dev.
@@ -109,6 +108,5 @@ export const fonts = [
   components and fragments are fine; `dangerouslySetInnerHTML` and template
   nodes are refused with a hint.
 
-One styling note: the engine follows the CSS default `box-sizing: content-box`,
-so a full-size container with padding overflows unless it sets
-`boxSizing: "border-box"` (as in the example above).
+One styling note: the engine sizes boxes with `box-sizing: border-box`, so a
+full-size container with padding stays inside the card.
