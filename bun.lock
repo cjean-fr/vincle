@@ -120,7 +120,7 @@
     },
     "packages/flow": {
       "name": "@vincle/flow",
-      "version": "0.13.0",
+      "version": "0.13.1",
       "devDependencies": {
         "@stryker-mutator/core": "catalog:",
         "@types/bun": "catalog:",
@@ -131,7 +131,7 @@
         "typescript": "catalog:",
       },
       "peerDependencies": {
-        "@vincle/core": "^0.10.0 || ^0.11.0",
+        "@vincle/core": ">=0.10.0 <1.0.0",
       },
     },
     "packages/precompile": {
@@ -198,7 +198,7 @@
         "typescript": "catalog:",
       },
       "peerDependencies": {
-        "@vincle/core": "^0.9.1 || ^0.10.0 || ^0.11.0",
+        "@vincle/core": ">=0.9.1 <1.0.0",
       },
     },
   },

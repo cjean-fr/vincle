@@ -1,6 +1,6 @@
 # @vincle/flow
 
-## Unreleased
+## 0.13.1 — 2026-12-08
 
 ### Changed
 
