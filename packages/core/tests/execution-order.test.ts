@@ -346,9 +346,13 @@ describe("mixed concurrent parts", () => {
   });
 });
 
+/** Lets every task that is ready to run, run: the siblings start without any timer. */
+const settleStarts = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 describe("bounded sibling window", () => {
   for (const [name, build] of orderedPaths) {
     test(`${name}: at most 1024 suspended siblings run at once, starts keep document order`, async () => {
+      const gate = Promise.withResolvers<void>();
       let inFlight = 0;
       let maxInFlight = 0;
       const starts: number[] = [];
@@ -356,7 +360,7 @@ describe("bounded sibling window", () => {
         starts.push(i);
         inFlight++;
         maxInFlight = Math.max(maxInFlight, inFlight);
-        await later(null, 5);
+        await gate.promise;
         inFlight--;
         return String(i);
       };
@@ -366,7 +370,12 @@ describe("bounded sibling window", () => {
         "post",
       ];
       const tag = name === "rawtext tree walk" ? "script" : "p";
-      const html = await renderToString(build(children));
+      const rendering = renderToString(build(children));
+      // Every sibling waits on the gate, so the window fills and nothing else starts.
+      await settleStarts();
+      expect(starts).toEqual(Array.from({ length: 1024 }, (_, i) => i));
+      gate.resolve();
+      const html = await rendering;
       const joined = Array.from({ length: 1100 }, (_, i) => String(i)).join("");
       expect(html).toBe(`<${tag}>pre${joined}post</${tag}>`);
       expect(maxInFlight).toBe(1024);
@@ -375,18 +384,24 @@ describe("bounded sibling window", () => {
   }
 
   test("a rejection stops the siblings that never started", async () => {
+    const gate = Promise.withResolvers<void>();
+    const failure = Promise.withResolvers<never>();
     const starts: number[] = [];
-    const Fail = () => later("x", 5).then(() => Promise.reject(new Error("fast-fail")));
+    const Fail = () => failure.promise;
     const Child = (i: number) => async () => {
       starts.push(i);
-      await later(null, 50);
+      await gate.promise;
       return String(i);
     };
     const children = [jsx(Fail, {}), ...Array.from({ length: 1100 }, (_, i) => jsx(Child(i), {}))];
-    await expect(renderToString(jsx("p", { children }))).rejects.toThrow("fast-fail");
-    // The window held the rejecting sibling plus 1023 more; the rest never start.
-    expect(starts).toEqual(Array.from({ length: 1023 }, (_, i) => i));
+    const rendering = renderToString(jsx("p", { children }));
+    // The window holds the failing sibling plus 1023 more; the rest wait for a free slot.
+    await settleStarts();
+    failure.reject(new Error("fast-fail"));
+    await expect(rendering).rejects.toThrow("fast-fail");
+    gate.resolve();
     // Let the in-flight siblings settle quietly before the test ends.
-    await later(null, 100);
+    await settleStarts();
+    expect(starts).toEqual(Array.from({ length: 1023 }, (_, i) => i));
   });
 });
