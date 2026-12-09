@@ -19,6 +19,7 @@
 - Handle primitive template holes directly while preserving escaping and deferred object evaluation.
 - Write each element's tag ends, each void tag and each string attribute's opening from strings built once per tag and attribute name, instead of joining them again on every render. Output is unchanged. On the `apps/bench` fixtures this allocates 21 to 26 % fewer bytes per render under Node 24 and renders 23 to 43 % faster under Node 24 and 26 and 3 to 6 % faster under Bun.
 - Join synchronous siblings without allocating a promise for each string after a sibling suspends.
+- Regenerate the typed CSS and JSX surface from `csstype` 3.2.4 and `@types/react` 19.3.3. New CSS properties are accepted (for example `columnWrap`, `columnHeight`, `borderShape` and the `corner-*-shape` family), and `columnRuleStyle` and `columnRuleWidth` no longer accept an arbitrary string, only the CSS keywords and global values. Runtime output is unchanged.
 
 ### Fixed
 

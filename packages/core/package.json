@@ -86,9 +86,9 @@
     "codegen:check": "bun scripts/codegen.ts --check"
   },
   "devDependencies": {
-    "@babel/core": "8.0.9",
-    "@babel/plugin-transform-react-jsx": "8.0.1",
-    "@babel/plugin-transform-react-jsx-development": "8.0.1",
+    "@babel/core": "8.1.5",
+    "@babel/plugin-transform-react-jsx": "8.1.5",
+    "@babel/plugin-transform-react-jsx-development": "8.1.5",
     "@stryker-mutator/core": "catalog:",
     "@types/bun": "catalog:",
     "@types/react": "catalog:",

@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@types/bun": "catalog:",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "hono": "^4.13.22",
     "mitata": "^1.0.34",

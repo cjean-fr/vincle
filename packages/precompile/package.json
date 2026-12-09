@@ -59,7 +59,7 @@
   },
   "dependencies": {
     "@vincle/core": "workspace:^",
-    "entities": "^8.1.0",
+    "entities": "^9.0.0",
     "magic-string": "^1.4.5",
     "oxc-parser": "catalog:"
   },
@@ -67,7 +67,7 @@
     "@jridgewell/trace-mapping": "^0.3.31",
     "@stryker-mutator/core": "catalog:",
     "bun": "catalog:",
-    "preact": "^11.1.0",
+    "preact": "^11.3.0",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:"
