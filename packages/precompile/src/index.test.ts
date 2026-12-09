@@ -54,6 +54,25 @@ function transformPlan(code: string, id = "/src/app.tsx"): string {
   return result.code;
 }
 
+/** The same dialect runtime, with the positional plan helpers detected too. */
+function transformPlanFn(code: string, id = "/src/app.tsx"): string {
+  const result = precompileTransform(
+    code,
+    id,
+    { runtimeSource: RT },
+    jsxAttr,
+    staticEscape,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+  );
+  if (!result) throw new Error("expected a transform result, got null");
+  return result.code;
+}
+
 /**
  * Binding errors from the real TypeScript compiler. Module resolution is
  * irrelevant here: the failure this guards against is two local bindings with
@@ -364,19 +383,79 @@ describe("precompileTransform", () => {
         `const a = <ul>{rows.map(r => <li data-index={r.index}>{r.text}</li>)}</ul>;`,
       );
       expect(out).toContain('jsxPlanDef(["<li",">","</li>"], "at", ["data-index"])');
-      expect(out).toContain("_vinclePlan0(r.index, r.text)");
+      expect(out).toContain("vinclePlan0(r.index, r.text)");
       expect(out).toContain('jsxPlanDef(["<ul>","</ul>"], "t", [])');
-      expect(out).toContain("jsxMap(rows, r => _vinclePlan0(r.index, r.text))");
+      expect(out).toContain("jsxMap(rows, r => vinclePlan0(r.index, r.text))");
       expect(out).not.toContain("jsxAttr");
       expect(out).not.toContain("jsxTemplateDeferred");
+    });
+
+    it("declares only the plans its output calls", () => {
+      const out = transformPlanFn(
+        `const a = <Main><h2>Rows</h2><div class="rows">{rows.map(r => <Item n={r} />)}</div><User /></Main>;`,
+      );
+      const declared = [...out.matchAll(/function (vinclePlan\d+)\(/g)].map((m) => m[1]!);
+      expect(declared.length).toBeGreaterThan(0);
+      for (const name of declared) {
+        expect(out.split(new RegExp(`\\b${name}\\b`)).length - 1).toBeGreaterThan(1);
+      }
+    });
+
+    it("emits positional plan functions when the runtime exports the set", () => {
+      const out = transformPlanFn(
+        `const a = <ul>{rows.map(r => <li data-index={r.index}>{r.text}</li>)}</ul>;`,
+      );
+      expect(out).toContain("function vinclePlan0(v0, v1) {");
+      expect(out).toContain("const t0 = jsxPlanAttrText(vinclePlan0M0, v0, false);");
+      expect(out).toContain('const vinclePlan0M0 = jsxPlanAttrMeta("data-index");');
+      expect(out).toContain(
+        'const t1 = typeof v1 === "string" ? jsxPlanEscape(v1) : jsxPlanText(v1);',
+      );
+      expect(out).toContain(
+        'if (t1 === null) return jsxPlanDefer(vinclePlan0D, "<li" + t0 + ">", [v0, v1], 1);',
+      );
+      expect(out).toContain('return jsxPlanRaw("<li" + t0 + ">" + t1 + "</li>");');
+      expect(out).toContain("vinclePlan0(r.index, r.text)");
+      expect(out).not.toContain("jsxPlanDef(");
+    });
+
+    it("keeps descriptor plans for spreads and wide plans under positional emission", () => {
+      const spread = transformPlanFn(`const a = <div id={id} {...rest} class="x" />;`);
+      expect(spread).toContain('"asa"');
+      expect(spread).toContain("jsxPlanDef");
+      expect(spread).not.toContain("jsxPlanDefer");
+      const holes = Array.from({ length: 17 }, (_, i) => `{v${i}}`).join("");
+      const wide = transformPlanFn(`const a = <div>${holes}</div>;`);
+      expect(wide).toContain("jsxPlanDef");
+      expect(wide).not.toContain("function vinclePlan0(");
+      const narrow = transformPlanFn(
+        `const a = <div>${Array.from({ length: 16 }, (_, i) => `{v${i}}`).join("")}</div>;`,
+      );
+      expect(narrow).toContain("function vinclePlan0(v0");
+    });
+
+    it("spells dsih, animation and folded holes out in positional bodies", () => {
+      const dsih = transformPlanFn(`const a = <div dangerouslySetInnerHTML={{ __html: html }} />;`);
+      expect(dsih).toContain("const t0 = jsxPlanDsih(v0);");
+      // The trusted HTML lands after the tag's `>`, not at its hole.
+      expect(dsih).toContain('jsxPlanRaw("<div>" + t0 + "</div>")');
+      const voidDsih = transformPlanFn(
+        `const a = <br dangerouslySetInnerHTML={{ __html: html }} />;`,
+      );
+      expect(voidDsih).toContain('jsx("br"');
+      expect(voidDsih).not.toContain("jsxPlanDsih");
+      const anim = transformPlanFn(`const a = <animate attributeName="href" values={v} />;`);
+      expect(anim).toContain("jsxPlanAttrText(vinclePlan0M0, v0, true)");
+      const folded = transformPlanFn(`const a = <div title={ok ? "yes" : "no"}>{n}</div>;`);
+      expect(folded).toContain('typeof v0 === "string" ? v0 : String(v0)');
     });
 
     it("compiles a local component to a plan function", () => {
       const out = transformPlan(
         `function Item({ name, price }) { return <li>{name}:{price}</li>; } const a = <ul>{items.map(p => <Item name={p.name} price={p.price} />)}</ul>;`,
       );
-      expect(out).toContain("function _vinclePlanC0(name, price) { return _vinclePlan");
-      expect(out).toContain('jsxPlanComponent(_vinclePlanC0, "Item", [(p.name), (p.price)])');
+      expect(out).toContain("function vinclePlanC0(name, price) { return vinclePlan");
+      expect(out).toContain('jsxPlanComponent(vinclePlanC0, "Item", [(p.name), (p.price)])');
       expect(out).toContain("jsxMap(items, p => jsxPlanComponent");
     });
 
@@ -400,7 +479,7 @@ describe("precompileTransform", () => {
       expect(out).toContain(".filter(Boolean).join");
       expect(out).toContain('"arr"');
       expect(out).toContain("42");
-      expect(out).not.toContain("_vinclePlan0(42");
+      expect(out).not.toContain("vinclePlan0(42");
     });
 
     it("folds a static local component usage to jsxStatic", () => {
@@ -408,7 +487,7 @@ describe("precompileTransform", () => {
         `function Badge() { return <span class="badge">new</span>; } const a = <div><Badge /></div>;`,
       );
       expect(out).toContain('<span class="badge">new</span>');
-      expect(out).not.toContain("jsxPlanComponent(_vinclePlanC0");
+      expect(out).not.toContain("jsxPlanComponent(vinclePlanC0");
     });
 
     it("keeps jsx() for a local component usage it cannot prove", () => {
@@ -416,7 +495,7 @@ describe("precompileTransform", () => {
         `function Item({ name }) { return <li>{name}</li>; } const a = <Item {...props} />;`,
       );
       expect(out).toContain("jsx(Item, { ...(props) })");
-      expect(out).not.toContain("jsxPlanComponent(_vinclePlanC0");
+      expect(out).not.toContain("jsxPlanComponent(vinclePlanC0");
     });
 
     it("keeps tagged templates when the runtime predates jsxPlanDef", () => {
@@ -433,11 +512,11 @@ describe("precompileTransform", () => {
 
     it("deduplicates identical plans and avoids identifier collisions", () => {
       const out = transformPlan(
-        `const _vinclePlan0 = 1; const a = <div>{x}</div>; const b = <div>{y}</div>;`,
+        `const vinclePlan0 = 1; const a = <div>{x}</div>; const b = <div>{y}</div>;`,
       );
-      expect(out).toContain("const _vinclePlan_0 = jsxPlanDef");
-      expect(out).toContain("_vinclePlan_0(x)");
-      expect(out).toContain("_vinclePlan_0(y)");
+      expect(out).toContain("const vinclePlan_0 = jsxPlanDef");
+      expect(out).toContain("vinclePlan_0(x)");
+      expect(out).toContain("vinclePlan_0(y)");
       expect(out.match(/jsxPlanDef\(/g)).toHaveLength(1);
     });
 
@@ -1313,6 +1392,51 @@ describe("precompileTransform", () => {
       }
       expect(await renderToString(preMod["x"])).toBe("<input>");
       expect(await renderToString(preMod["y"])).toBe('<input class="c">');
+    });
+
+    it("positional plans render identically to the runtime path", async () => {
+      const id = Math.random().toString(36).slice(2);
+      const outputPath = join(TMP, `planfn-pre-${id}.tsx`);
+      const runtimePath = join(TMP, `planfn-rt-${id}.tsx`);
+      const body = [
+        `const rows = [{ index: 0, text: "<a>" }, { index: 1, text: "b&c" }];`,
+        `const Theme = null;`,
+        `export const list = <ul>{rows.map(r => <li data-index={r.index}>{r.text}</li>)}</ul>;`,
+        `export const link = <a href={Promise.resolve("/ok")}>x</a>;`,
+        `export const mixed = <p>{Promise.resolve("a")}|{[<b>c</b>, "d"]}</p>;`,
+        `export const comp = <div>{rows.map(r => <span>{r.text}</span>)}</div>;`,
+        `export const dsih = <div dangerouslySetInnerHTML={{ __html: "<i>y</i>" }} />;`,
+        `export const anim = <animate attributeName="href" values={"/ok;javascript:alert(1)"} />;`,
+        `export const spread = <div id="a" {...{ class: "s", title: "t" }} />;`,
+        `export const folded = <div title={rows.length > 1 ? "yes" : "no"}>{rows.length}</div>;`,
+      ].join("\n");
+
+      writeFileSync(runtimePath, `/** @jsxImportSource @vincle/core */\n${body}`);
+      const rtMod = (await import(runtimePath)) as Record<string, unknown>;
+
+      const result = precompileTransform(
+        body,
+        "/src/app.tsx",
+        { runtimeSource: RT },
+        jsxAttr,
+        staticEscape,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+      );
+      expect(result!.code).toContain("function vinclePlan");
+      writeFileSync(outputPath, result!.code);
+      const preMod = (await import(outputPath)) as Record<string, unknown>;
+
+      for (const key of ["list", "link", "mixed", "comp", "dsih", "anim", "spread", "folded"]) {
+        expect(await renderToString(preMod[key])).toBe(await renderToString(rtMod[key]));
+      }
+      expect(await renderToString(preMod["list"])).toBe(
+        '<ul><li data-index="0">&lt;a&gt;</li><li data-index="1">b&amp;c</li></ul>',
+      );
     });
 
     it("a tab in static text survives the plugin, like every other byte", async () => {

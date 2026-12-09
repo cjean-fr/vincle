@@ -17,6 +17,7 @@ import { analyzeComponentPlans, collectNode, componentPlanDeclarations } from ".
 import { detectJsxImportSource, normalizeJsxSource } from "./jsx-source.js";
 import { normalizeRuntimeHelpers } from "./runtime-helpers.js";
 import { injectRuntimeImport } from "./runtime-import.js";
+import { positionalPlanDeclarations } from "./template-builder.js";
 
 export type { PluginConfig, RenderAttr, RenderEscape, TransformResult } from "./types.js";
 
@@ -31,6 +32,7 @@ export default function precompileTransform(
   jsxMap?: boolean,
   jsxPlanComponent?: boolean,
   jsxRawText?: boolean,
+  jsxPlanFn?: boolean,
 ): TransformResult | null {
   assertRuntimeSource(config);
   const rtSource = config?.runtimeSource ?? RUNTIME_SOURCE;
@@ -67,8 +69,9 @@ export default function precompileTransform(
     jsxMap,
     jsxPlanComponent,
     jsxRawText,
+    jsxPlanFn,
   );
-  let planPrefix = "_vinclePlan";
+  let planPrefix = "vinclePlan";
   while (code.includes(planPrefix)) planPrefix += "_";
   const ctx: TransformContext = {
     source: code,
@@ -100,12 +103,22 @@ export default function precompileTransform(
   // a post-hoc string splice would shift every line below it out of the map.
   injectRuntimeImport(s, program, code, rtSource, [...ctx.used]);
 
-  if (ctx.plans.length > 0 || componentDeclarations.length > 0) {
+  // A plan registered for a nested template loses its call site when the
+  // enclosing template is planned whole; only plans the output calls are declared.
+  const emitted = replacements.map((r) => r.text).concat(componentDeclarations);
+  const livePlans = ctx.plans.filter((plan) => {
+    const name = new RegExp(`(?<![\\w$])${plan.name}(?![\\w$])`);
+    return emitted.some((text) => name.test(text));
+  });
+  if (livePlans.length > 0 || componentDeclarations.length > 0) {
     const declarations =
-      ctx.plans
-        .map(
-          (plan) =>
-            `const ${plan.name} = jsxPlanDef(${JSON.stringify(plan.parts)}, ${JSON.stringify(plan.kinds)}, ${JSON.stringify(plan.attrs)}${plan.spreadTag === null ? "" : `, ${JSON.stringify(plan.spreadTag)}`});`,
+      livePlans
+        .flatMap((plan) =>
+          plan.positional
+            ? positionalPlanDeclarations(plan)
+            : [
+                `const ${plan.name} = jsxPlanDef(${JSON.stringify(plan.parts)}, ${JSON.stringify(plan.kinds)}, ${JSON.stringify(plan.attrs)}${plan.spreadTag === null ? "" : `, ${JSON.stringify(plan.spreadTag)}`});`,
+              ],
         )
         .concat(componentDeclarations)
         .join("\n") + "\n";

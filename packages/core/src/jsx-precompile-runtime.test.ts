@@ -5,6 +5,14 @@ import {
   jsxTemplate,
   jsxStatic,
   jsxPlanDef,
+  jsxPlanDescriptor,
+  jsxPlanAttrMeta,
+  jsxPlanAttrText,
+  jsxPlanText,
+  jsxPlanEscape,
+  jsxPlanDsih,
+  jsxPlanRaw,
+  jsxPlanDefer,
   jsxMap,
   jsxPlanComponent,
   jsxRawText,
@@ -80,6 +88,65 @@ describe("jsxPlanDef", () => {
   test("a promise attribute resolves before serialization", async () => {
     const plan = jsxPlanDef(["<a", ">x</a>"], "a", ["href"]);
     expect(await renderToString(plan(Promise.resolve("/ok")))).toBe('<a href="/ok">x</a>');
+  });
+});
+
+describe("positional plan helpers", () => {
+  // The bodies below are written the way the transform emits them: holes as
+  // parameters, serialization spelled out, deferral through the descriptor.
+  const descriptor = jsxPlanDescriptor(["<li", ">", "</li>"], "at", ["data-index"]);
+  const meta = jsxPlanAttrMeta("data-index");
+  const row = (v0: unknown, v1: unknown) => {
+    const t0 = jsxPlanAttrText(meta, v0, false);
+    if (t0 === null) return jsxPlanDefer(descriptor, "<li", [v0, v1], 0);
+    const t1 = jsxPlanText(v1);
+    if (t1 === null) return jsxPlanDefer(descriptor, "<li" + t0 + ">", [v0, v1], 1);
+    return jsxPlanRaw("<li" + t0 + ">" + t1 + "</li>");
+  };
+
+  test("the synchronous body matches the descriptor plan byte for byte", () => {
+    const plan = jsxPlanDef(["<li", ">", "</li>"], "at", ["data-index"]);
+    for (const [index, text] of [
+      [3, "<x>"],
+      [null, "a&b"],
+      [undefined, 42],
+      [0, null],
+    ] as const) {
+      expect((row(index, text) as RawString).value).toBe((plan(index, text) as RawString).value);
+    }
+  });
+
+  test("text and attr helpers defer exactly the shapes the descriptor defers", () => {
+    expect(jsxPlanText("a<b")).toBe("a&lt;b");
+    expect(jsxPlanEscape("a<b & c")).toBe("a&lt;b &amp; c");
+    expect(jsxPlanText(3)).toBe("3");
+    expect(jsxPlanText(null)).toBe("");
+    expect(jsxPlanText(raw("<b>"))).toBe("<b>");
+    expect(jsxPlanText(["x"])).toBeNull();
+    expect(jsxPlanText(Promise.resolve("x"))).toBeNull();
+    expect(jsxPlanText({ toString: () => "x" })).toBeNull();
+    expect(jsxPlanAttrText(meta, "v", false)).toBe(' data-index="v"');
+    expect(jsxPlanAttrText(meta, null, false)).toBe("");
+    expect(jsxPlanAttrText(meta, Promise.resolve("v"), false)).toBeNull();
+  });
+
+  test("a deferred hole resumes under the eventual Provider", async () => {
+    const Theme = createContext("light");
+    const Reader = () => jsx("span", { children: useContext(Theme) });
+    const out = await renderToString(
+      jsx(Theme.Provider, { value: "dark", children: row(1, jsx(Reader, null)) }),
+    );
+    expect(out).toBe('<li data-index="1"><span>dark</span></li>');
+  });
+
+  test("a promise attribute defers at hole zero and resolves in place", async () => {
+    expect(await renderToString(row(Promise.resolve(7), "x"))).toBe('<li data-index="7">x</li>');
+  });
+
+  test("dsih and raw finish the body", () => {
+    expect(jsxPlanDsih({ __html: "<b>x</b>" })).toBe("<b>x</b>");
+    expect(jsxPlanDsih(null)).toBe("");
+    expect(jsxPlanRaw("<p>x</p>").value).toBe("<p>x</p>");
   });
 });
 

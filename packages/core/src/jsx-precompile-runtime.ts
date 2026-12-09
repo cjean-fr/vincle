@@ -9,7 +9,10 @@
  * are the vincle-only additions, emitted only when this module declares the
  * `"vincle"` dialect: a compatible runtime never sees them. `jsxPlanDef` is
  * additive like `jsxStatic`: the transform detects it at build time and keeps
- * the template emission for a dialect runtime that predates it.
+ * the template emission for a dialect runtime that predates it. The
+ * positional plan helpers (`jsxPlanDescriptor` and its companions) are
+ * additive the same way: detected as a set, and a runtime without them keeps
+ * the descriptor emission.
  *
  * **This module is an internal contract surface, public by necessity**: the
  * code a precompile transform emits imports it, so the subpath stays exported,
@@ -41,6 +44,14 @@ export {
   jsxTemplateDeferred,
   jsxStatic,
   jsxPlanDef,
+  jsxPlanDescriptor,
+  jsxPlanAttrMeta,
+  jsxPlanAttrText,
+  jsxPlanText,
+  jsxPlanEscape,
+  jsxPlanDsih,
+  jsxPlanRaw,
+  jsxPlanDefer,
   jsxMap,
   jsxPlanComponent,
   jsxRawText,

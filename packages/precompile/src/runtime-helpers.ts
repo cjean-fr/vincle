@@ -11,6 +11,14 @@ export function declaredRuntimeHelpers(
     jsxEscape?: unknown;
     jsxStatic?: unknown;
     jsxPlanDef?: unknown;
+    jsxPlanDescriptor?: unknown;
+    jsxPlanAttrMeta?: unknown;
+    jsxPlanAttrText?: unknown;
+    jsxPlanText?: unknown;
+    jsxPlanEscape?: unknown;
+    jsxPlanDsih?: unknown;
+    jsxPlanRaw?: unknown;
+    jsxPlanDefer?: unknown;
     jsxMap?: unknown;
     jsxPlanComponent?: unknown;
     jsxRawText?: unknown;
@@ -21,6 +29,7 @@ export function declaredRuntimeHelpers(
   jsxEscape: RenderEscape;
   jsxStatic: boolean;
   jsxPlan: boolean;
+  jsxPlanFn: boolean;
   jsxMap: boolean;
   jsxPlanComponent: boolean;
   jsxRawText: boolean;
@@ -42,6 +51,17 @@ export function declaredRuntimeHelpers(
     // predates `jsxStatic` stays valid, it just gets no static fold.
     jsxStatic: typeof mod.jsxStatic === "function",
     jsxPlan: typeof mod.jsxPlanDef === "function",
+    // The positional body is written against the whole set; a partial set
+    // (a hand-rolled dialect runtime) keeps the descriptor emission.
+    jsxPlanFn:
+      typeof mod.jsxPlanDescriptor === "function" &&
+      typeof mod.jsxPlanAttrMeta === "function" &&
+      typeof mod.jsxPlanAttrText === "function" &&
+      typeof mod.jsxPlanText === "function" &&
+      typeof mod.jsxPlanEscape === "function" &&
+      typeof mod.jsxPlanDsih === "function" &&
+      typeof mod.jsxPlanRaw === "function" &&
+      typeof mod.jsxPlanDefer === "function",
     jsxMap: typeof mod.jsxMap === "function",
     jsxPlanComponent: typeof mod.jsxPlanComponent === "function",
     jsxRawText: typeof mod.jsxRawText === "function",
@@ -97,6 +117,7 @@ export function normalizeRuntimeHelpers(
   jsxMap = false,
   jsxPlanComponent = false,
   jsxRawText = false,
+  jsxPlanFn = false,
 ): RuntimeHelpers | null {
   if (renderAttr === undefined) return null;
   return {
@@ -107,6 +128,7 @@ export function normalizeRuntimeHelpers(
       : escapeContent,
     jsxStatic,
     jsxPlan,
+    jsxPlanFn,
     jsxMap,
     jsxPlanComponent,
     jsxRawText,

@@ -87,6 +87,14 @@ const AUDITED: RawSite[] = [
   },
   {
     file: "src/jsx-runtime.ts",
+    scope: "jsxPlanRaw",
+    kind: "new",
+    count: 1,
+    origin:
+      "A positional plan body's finished markup: plan static parts joined with holes serialized by `jsxPlanText`, `jsxPlanAttrText`, or `dsihText`.",
+  },
+  {
+    file: "src/jsx-runtime.ts",
     scope: "PlanComponentNode",
     kind: "new",
     count: 2,

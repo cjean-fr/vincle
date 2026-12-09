@@ -48,6 +48,13 @@ export interface RuntimeHelpers {
    * dialect runtime, the transform keeps the tagged-template emission.
    */
   jsxPlan: boolean;
+  /**
+   * Whether the runtime exports the positional plan helpers
+   * (`jsxPlanDescriptor`, `jsxPlanAttrMeta`, `jsxPlanAttrText`, `jsxPlanText`,
+   * `jsxPlanEscape`, `jsxPlanDsih`, `jsxPlanRaw`, `jsxPlanDefer`) as a set. Additive like
+   * `jsxPlan`: absent, eligible plans keep the descriptor emission.
+   */
+  jsxPlanFn: boolean;
   /** Whether the runtime exports `jsxMap`, the fused `.map()` child helper. */
   jsxMap: boolean;
   /** Whether the runtime exports `jsxPlanComponent`, the local-component plan caller. */
@@ -108,13 +115,19 @@ export interface ComponentPlanRecord {
   staticText?: string;
 }
 
-/** One hoisted `jsxPlanDef` constant: static parts, hole kinds, attr names. */
+/** One hoisted plan: static parts, hole kinds, attr names, and its emission. */
 export interface PlanDefRecord {
   name: string;
   parts: string[];
   kinds: string;
   attrs: string[];
   spreadTag: string | null;
+  /**
+   * Emit a generated positional function for this plan instead of a
+   * `jsxPlanDef` constant: holes become parameters, so a render allocates no
+   * values array. Spread plans and wide plans stay descriptor-based.
+   */
+  positional: boolean;
 }
 
 /** Minimal structural view of an oxc AST node for generic traversal. */

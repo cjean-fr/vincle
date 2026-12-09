@@ -349,7 +349,7 @@ export function jsxTemplateDeferred(
 // rendering still happens under the eventual Provider; once a hole suspends,
 // the remaining holes start concurrently through the bounded window.
 
-interface PlanDef {
+export interface PlanDef {
   readonly parts: readonly string[];
   readonly kinds: string;
   readonly attrMetas: readonly (AttrMeta | null)[];
@@ -360,19 +360,43 @@ interface PlanDef {
 
 export type JsxPlan = (...values: unknown[]) => RawString | TemplateNode;
 
+/**
+ * The descriptor behind a plan, without the calling convention: positional
+ * plan functions (`jsxPlanFn` emission) hold one for their deferred path,
+ * where the remaining holes still render through `renderPlanFrom`.
+ */
+export function jsxPlanDescriptor(
+  parts: readonly string[],
+  kinds: string,
+  attrNames: readonly string[] = [],
+  spreadTag: string | null = null,
+): PlanDef {
+  return makePlanDef(parts, kinds, attrNames, spreadTag);
+}
+
 export function jsxPlanDef(
   parts: readonly string[],
   kinds: string,
   attrNames: readonly string[] = [],
   spreadTag: string | null = null,
 ): JsxPlan {
+  const plan = makePlanDef(parts, kinds, attrNames, spreadTag);
+  return (...values: unknown[]) => renderPlan(plan, values);
+}
+
+function makePlanDef(
+  parts: readonly string[],
+  kinds: string,
+  attrNames: readonly string[],
+  spreadTag: string | null,
+): PlanDef {
   if (parts.length !== kinds.length + 1) {
     throw vincleTypeError(
       `[vincle] jsxPlanDef: expected ${kinds.length + 1} static parts for ${kinds.length} holes, got ${parts.length}`,
       ERR_INVALID_TAG,
     );
   }
-  const attrMetas: (AttrMeta | null)[] = new Array<AttrMeta | null>(kinds.length).fill(null);
+  const attrMetas: (AttrMeta | null)[] = Array.from({ length: kinds.length }, () => null);
   const entryNames: (string | null)[] = [];
   let attrIndex = 0;
   for (let i = 0; i < kinds.length; i++) {
@@ -391,14 +415,13 @@ export function jsxPlanDef(
       entryNames.push(null);
     }
   }
-  const plan: PlanDef = {
+  return {
     parts,
     kinds,
     attrMetas,
     entryNames: spreadTag === null ? null : entryNames,
     spreadTag,
   };
-  return (...values: unknown[]) => renderPlan(plan, values);
 }
 
 /** Trusted HTML from a `dangerouslySetInnerHTML` value, as `jsx()` reads it. */
@@ -416,16 +439,81 @@ function syncPlanHole(plan: PlanDef, values: unknown[], i: number): string | typ
   const kind = plan.kinds[i];
   const v = values[i];
   if (kind === "a" || kind === "u") {
-    if (v instanceof Promise) return DEFER;
-    return serializePlanAttr(plan.attrMetas[i] as AttrMeta, v, kind === "u");
+    const text = jsxPlanAttrText(plan.attrMetas[i] as AttrMeta, v, kind === "u");
+    return text === null ? DEFER : text;
   }
   if (kind === "h") return dsihText(v);
   if (kind === "r") return typeof v === "string" ? v : String(v);
+  const text = jsxPlanText(v);
+  return text === null ? DEFER : text;
+}
+
+// ── Positional plan functions: one generated function per call site ─────────
+//
+// The transform emits a function whose parameters are the site's holes, so a
+// render allocates no values array and pays no kind dispatch: each hole's
+// serialization is written out in the body, attr metadata resolved once into
+// a hoisted constant. The helpers below are the body's vocabulary. `null`
+// from a text/attr helper means "this hole needs the Provider", and the body
+// then hands the descriptor, the prefix built so far, and the hole values
+// (an array allocated only on that path) to `jsxPlanDefer`, which resumes
+// through the same `renderPlanFrom` the descriptor path uses. Semantics are
+// therefore the descriptor plan's by construction: synchronous until the
+// first deferred hole, bounded concurrent settling after it.
+
+/** Attribute metadata for one positional plan hole, resolved once at load. */
+export function jsxPlanAttrMeta(name: string): AttrMeta {
+  return attrMeta(name);
+}
+
+/** One attr hole serialized synchronously, or null when its value is a promise. */
+export function jsxPlanAttrText(meta: AttrMeta, value: unknown, urlList = false): string | null {
+  if (value instanceof Promise) return null;
+  return serializePlanAttr(meta, value, urlList);
+}
+
+/**
+ * One text/child hole serialized synchronously, or null when it may run user
+ * code (a component, a container, a promise) and must render under the
+ * eventual Provider. Only shapes that need no coercion answer here.
+ */
+export function jsxPlanText(v: unknown): string | null {
   if (typeof v === "string") return escapeContent(v);
   if (typeof v === "number" || typeof v === "bigint") return String(v);
   if (isRawString(v)) return v.value;
   if (v === null || v === undefined || typeof v === "boolean") return "";
-  return DEFER;
+  return null;
+}
+
+/**
+ * Escape a string hole: `escapeContent` itself, so a positional body can
+ * take the string fast path without a dispatch call in between
+ * (`typeof v === "string" ? jsxPlanEscape(v) : jsxPlanText(v)`).
+ */
+export const jsxPlanEscape: (text: string) => string = escapeContent;
+
+/** Trusted HTML from a `dangerouslySetInnerHTML` value, for a positional body. */
+export function jsxPlanDsih(v: unknown): string {
+  return dsihText(v);
+}
+
+/** The finished markup of a positional plan body. */
+export function jsxPlanRaw(text: string): RawString {
+  return new RawString(text);
+}
+
+/**
+ * Resume a positional plan at its first deferred hole: `prefix` is the
+ * markup before hole `from`, `values` every hole value in order. The rest
+ * renders through `renderPlanFrom`, exactly as a descriptor plan defers.
+ */
+export function jsxPlanDefer(
+  plan: PlanDef,
+  prefix: string,
+  values: unknown[],
+  from: number,
+): TemplateNode {
+  return deferPlan(plan, prefix, values, from);
 }
 
 /**

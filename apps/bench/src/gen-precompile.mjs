@@ -9,6 +9,15 @@ const hasJsxPlan = typeof precompileRuntime.jsxPlanDef === "function";
 const hasJsxMap = typeof precompileRuntime.jsxMap === "function";
 const hasJsxPlanComponent = typeof precompileRuntime.jsxPlanComponent === "function";
 const hasJsxRawText = typeof precompileRuntime.jsxRawText === "function";
+const hasJsxPlanFn =
+  typeof precompileRuntime.jsxPlanDescriptor === "function" &&
+  typeof precompileRuntime.jsxPlanAttrMeta === "function" &&
+  typeof precompileRuntime.jsxPlanAttrText === "function" &&
+  typeof precompileRuntime.jsxPlanText === "function" &&
+  typeof precompileRuntime.jsxPlanEscape === "function" &&
+  typeof precompileRuntime.jsxPlanDsih === "function" &&
+  typeof precompileRuntime.jsxPlanRaw === "function" &&
+  typeof precompileRuntime.jsxPlanDefer === "function";
 /**
  * Generate `realworld/shared.precompiled.mjs` from `realworld/shared.tsx` with
  * the real `@vincle/precompile` transform (vincle-dialect serializers, so the
@@ -46,6 +55,7 @@ const result = precompileTransform(
   hasJsxMap,
   hasJsxPlanComponent,
   hasJsxRawText,
+  hasJsxPlanFn,
 );
 if (!result) throw new Error("precompileTransform returned null - no JSX found?");
 
