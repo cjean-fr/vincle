@@ -80,6 +80,13 @@ sampling time per entry, plus its adaptive warm-up. It does not use `run()`'s
 empty calibrations. Total duration depends on how many cases are selected and
 how many implementations each has.
 
+`bench:stats` measures each case in a fresh process of its own, so no case
+inherits the optimised code and inline caches of the one before it. The order of
+a shared process was not neutral: Preact's `stack` reads about 385 ops/s alone
+and 575 to 650 after `text` (Node 26, 20 runs), while Core stays at about 645
+either way. A run costs one start-up per case. `--together` restores one process
+per run, to reproduce numbers taken that way.
+
 `VINCLE_BENCH_CASES=text,stack` selects cases without changing their sampling
 settings. A change to the harness, warm-up, runtime or competitors can change
 ratios even when Core stays identical. Re-record a baseline when those change.
@@ -403,3 +410,8 @@ To select an explicit Node executable instead of the one on PATH, set
 `VINCLE_BENCH_NODE` to its path (`node -p process.execPath` reports the binary
 currently used by the shell). Both the ordinary Node series and Node A/B use
 that path. A process that emits no JSON now produces an explicit error.
+
+Node runs with `--stack-size=2000`. The `stack` case renders trees 1000
+components deep, and `preact-render-to-string` needs two recursive frames per
+level, which overflows V8's default stack of 984 KB. The setting is the same
+for every library and does not change throughput.

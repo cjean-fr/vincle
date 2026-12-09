@@ -247,9 +247,11 @@ const rwPreact = () => realworldPreact(NAME, PURCHASES);
 const rwHono = () => realworldHono(NAME, PURCHASES);
 const rwKita = () => realworldKita(NAME, PURCHASES);
 
-// The order is the order of measurement: every line inherits the inline caches
-// the ones before it left behind, and that context is what resembles an
-// application. `@vincle/core` opens each case: the ratio reads against it.
+// The order is the order of measurement within a case: every line inherits the
+// inline caches the ones before it left behind, and that context is what
+// resembles an application. `@vincle/core` opens each case: the ratio reads
+// against it. `stats.js` runs each case in a process of its own, so a case does
+// not inherit the previous one's warm-up.
 
 /** @type {[keyof typeof CASES, string, () => unknown][]} */
 const BENCHES = [
@@ -343,6 +345,12 @@ for (const [kase, values] of Object.entries(arrayFixtures)) {
   if (jsPort !== precompiled) {
     throw new Error("realworld-precompile and the tree walk do not render the same page");
   }
+}
+
+// `stats.js` asks which cases exist, then measures each in its own process.
+if (process.argv.includes("--list-cases")) {
+  console.log(JSON.stringify(Object.keys(CASES)));
+  process.exit(0);
 }
 
 const results = [];

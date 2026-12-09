@@ -7,6 +7,7 @@
  *   bun run bench:stats -- --save base.json      # measure and save
  *   bun run bench:stats -- --against base.json   # measure and compare
  *   bun run bench:stats -- --runs 12
+ *   bun run bench:stats -- --together            # all cases in one process per run
  *
  *   bun run bench:stats -- --ab <A> <B>         # is build A faster than build B?
  *
@@ -50,6 +51,9 @@ function parseArgs(argv) {
     control: flag("control") ?? "all",
     // How many A/A pairs to run first to measure the design's own noise floor.
     calibrate: Number(flag("calibrate") ?? 3),
+    // Every case of a run in one process, in the file's order (each inherits the
+    // previous one's warm-up). Only to reproduce numbers taken that way.
+    together: argv.includes("--together"),
   };
 }
 
@@ -63,15 +67,31 @@ function parseArgs(argv) {
  */
 const ENGINES = {
   bun: (file) => ["bun", "--conditions=dist", "run", file, "--json"],
-  node: (file) => [process.env.VINCLE_BENCH_NODE ?? "node", "--conditions=dist", file, "--json"],
+  // The `stack` case renders trees 1000 components deep, like the preact suite it
+  // ports. preact-render-to-string needs two frames of its recursive renderer per
+  // level, which overflows V8's default 984 KB stack. The bench measures
+  // throughput, not the recursion limit, so every library gets the larger stack.
+  node: (file) => [
+    process.env.VINCLE_BENCH_NODE ?? "node",
+    "--conditions=dist",
+    "--stack-size=2000",
+    file,
+    "--json",
+  ],
 };
 
 // Ratios measured in the same process: that is what survives a change of
 // machine, and what CI could keep. Ratio > 1 = vincle is faster.
 
-async function measureOnce(engine) {
-  const proc = Bun.spawn(ENGINES[engine](`${import.meta.dir}/bench.js`), {
-    env: { ...process.env, NODE_ENV: "production" },
+/**
+ * One fresh process, for the given cases (all of them when `kase` is undefined).
+ * `extra` is appended to the command line.
+ */
+async function measureOnce(engine, kase, extra = []) {
+  const env = { ...process.env, NODE_ENV: "production" };
+  if (kase !== undefined) env.VINCLE_BENCH_CASES = kase;
+  const proc = Bun.spawn([...ENGINES[engine](`${import.meta.dir}/bench.js`), ...extra], {
+    env,
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -85,6 +105,30 @@ async function measureOnce(engine) {
   }
   // The JSON is the last line; the runtime may print before it.
   return readMeasurement(stdout, stderr);
+}
+
+/**
+ * One run: every case in a fresh process of its own.
+ *
+ * A case that follows another in the same process inherits its optimised code and
+ * inline caches. Preact's `stack` is the measured example: about 385 ops/s in a
+ * process of its own, 575 to 650 once `text` has run before it, while Core stays
+ * at 645 either way. Nothing inside a process undoes that, so each case starts
+ * cold. The cost is the start-up and the equivalence checks, once per case.
+ */
+async function measureRun(engine, cases) {
+  const rows = [];
+  let environment;
+  for (const kase of cases) {
+    const run = await measureOnce(engine, kase);
+    rows.push(...run.rows);
+    environment ??= run.environment;
+  }
+  if (environment) {
+    environment.harness.cases = "all";
+    environment.harness.isolation = "process per case";
+  }
+  return { rows, environment };
 }
 
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -269,11 +313,17 @@ if (opts.against !== undefined) {
   console.log(`baseline: ${opts.against} (${saved.runs} runs, ${saved.recordedAt})`);
 }
 
-console.log(`measuring: ${opts.runs} runs in fresh processes, under ${engines.join(" and ")}…`);
+console.log(
+  `measuring: ${opts.runs} runs, ${opts.together ? "one process per run" : "one fresh process per case"}, under ${engines.join(" and ")}…`,
+);
 const runs = [];
 for (const engine of engines) {
+  const cases = opts.together ? [] : (await measureOnce(engine, undefined, ["--list-cases"])).rows;
   for (let i = 0; i < opts.runs; i++) {
-    runs.push({ engine, ...(await measureOnce(engine)) });
+    runs.push({
+      engine,
+      ...(opts.together ? await measureOnce(engine) : await measureRun(engine, cases)),
+    });
     process.stdout.write(`\r  ${engine} ${i + 1}/${opts.runs}`);
   }
 }

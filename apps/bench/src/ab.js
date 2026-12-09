@@ -99,11 +99,20 @@ function setupSandbox(buildRoot) {
 
 async function abMeasureOnce(benchPath, engine) {
   const executable = engine === "node" ? (process.env.VINCLE_BENCH_NODE ?? engine) : engine;
-  const proc = Bun.spawn([executable, "--conditions=dist", benchPath, "--json"], {
-    env: { ...process.env, NODE_ENV: "production" },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const proc = Bun.spawn(
+    [
+      executable,
+      "--conditions=dist",
+      ...(engine === "node" ? ["--stack-size=2000"] : []),
+      benchPath,
+      "--json",
+    ],
+    {
+      env: { ...process.env, NODE_ENV: "production" },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),

@@ -133,7 +133,7 @@ export function environmentDifferences(a, b) {
   for (const field of ["runtime", "host", "dependencies"]) {
     if (JSON.stringify(a[field]) !== JSON.stringify(b[field])) differences.push(field);
   }
-  for (const field of ["sha256", "cases", "sampling", "nodeEnv", "conditions"]) {
+  for (const field of ["sha256", "cases", "isolation", "sampling", "nodeEnv", "conditions"]) {
     if (JSON.stringify(a.harness[field]) !== JSON.stringify(b.harness[field]))
       differences.push(`harness.${field}`);
   }
