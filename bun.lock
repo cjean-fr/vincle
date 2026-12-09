@@ -21,7 +21,7 @@
       "name": "@vincle/bench",
       "version": "0.9.0",
       "dependencies": {
-        "@kitajs/html": "^5.0.0-next.1",
+        "@kitajs/html": "^5.0.0-next.4",
         "@vincle/core": "workspace:*",
         "@vincle/flow": "workspace:*",
         "@vincle/precompile": "workspace:*",
@@ -30,11 +30,11 @@
         "@types/bun": "catalog:",
         "@types/react": "^19.3.3",
         "@types/react-dom": "^19.3.0",
-        "hono": "^4.13.22",
+        "hono": "^5.0.0",
         "mitata": "^1.0.34",
         "oxfmt": "catalog:",
-        "preact": "^11.1.0",
-        "preact-render-to-string": "^6.8.2",
+        "preact": "^11.3.0",
+        "preact-render-to-string": "^6.8.3",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "typescript": "catalog:",
@@ -1009,7 +1009,7 @@
 
     "hast-util-whitespace": ["hast-util-whitespace@3.0.0", "", { "dependencies": { "@types/hast": "^3.0.0" } }, "sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw=="],
 
-    "hono": ["hono@4.13.24", "", {}, "sha512-p981GJXImXdtToFBi2P9SiopUeDDqGiFYj/J29F0bNw9QiiTS/pyU5MwA2VhJCOdg0BD9rCamVrxVSv23PxPeg=="],
+    "hono": ["hono@5.0.0", "", {}, "sha512-+EP4+PFiq78pifh+iQKBQFkavoP37i+ZAPaV1cVdU+fpBRe25Sp1M2pwZb01Ixt5d3GL5Hndtv9V9pGHgw7hxw=="],
 
     "hookable": ["hookable@6.1.2", "", {}, "sha512-+abwxtiEA52GCVIsQqut3S/uKTbUwYIp4Pe/vv+6py5XiXBCqMZHg6pA6Y5qhgLSEys0/cYuPbO0z1QFj5ZCmg=="],
 

@@ -8,10 +8,10 @@ description: "A measured comparison of @vincle/core with kitajs/html, preact-ren
 Every performance number on this page comes from a benchmark in this
 repository. The behavior checks have executable tests alongside the benchmark.
 
-The tree-rendering performance snapshot below was recorded on 16 September
-2026 on Linux with an AMD Ryzen 7 PRO 8840HS and Bun 1.4.2,
-`@kitajs/html` 5.0.0-next.1,
-`preact-render-to-string` 6.7.0, `react-dom` 19.3.0 and `hono` 4.13.8.
+The tree-rendering performance snapshot below was recorded on 8 December 2026
+on a Lenovo ThinkPad P14s Gen 5 (AMD), under Bun, from the `chore/bench-update`
+branch (8 runs in fresh processes), with `@vincle/core` 0.10.0, `@kitajs/html` 5.0.0-next.4, `preact`
+11.3.0, `preact-render-to-string` 6.8.3, `react-dom` 19.3.1 and `hono` 5.0.0.
 
 ## Where Vincle fits
 
@@ -111,29 +111,34 @@ created before timing.
 
 **Higher is better for Vincle. Below 1 means Vincle is slower.**
 
+Since 26 November 2026, `text` and `stack` follow the original
+preact-render-to-string suites, which render through function components (one
+per level in `stack`). The September snapshot used plain elements, so the
+ratios are not comparable.
+
 | Case        | vs `@kitajs/html` |  vs `preact` |   vs `react` | vs `hono/jsx` |
 | ----------- | ----------------: | -----------: | -----------: | ------------: |
-| `text`      |      0.60× ± 0.09 | 1.82× ± 0.07 | 6.44× ± 0.62 |  7.78× ± 0.41 |
-| `stack`     |      0.48× ± 0.01 | 2.67× ± 0.07 | 2.45× ± 0.07 |  4.47× ± 0.09 |
-| `realworld` |      0.73× ± 0.01 | 1.83× ± 0.06 | 2.17× ± 0.06 |  3.79× ± 0.08 |
+| `text`      |      0.42× ± 0.02 | 1.44× ± 0.04 | 4.23× ± 0.37 |  5.35× ± 0.27 |
+| `stack`     |      0.44× ± 0.01 | 1.59× ± 0.03 | 1.40× ± 0.10 |  1.58× ± 0.07 |
+| `realworld` |      0.72× ± 0.03 | 1.69× ± 0.04 | 2.00× ± 0.08 |  3.63× ± 0.11 |
 
 Against React, Preact and Hono the comparison covers similar work: all three
 escape by default and build a tree from the same page shapes. Vincle is between
-1.8× and 7.8× faster on these three cases.
+1.4× and 5.4× faster on these three cases.
 
 ### Throughput and time per page
 
 The `realworld` case gives the scale behind those ratios: the mean of 8
-fresh-process results, ± the sample standard deviation. Time per page is
-derived from throughput, not timed separately.
+fresh-process results. Time per page is derived from throughput, not timed
+separately.
 
-| Renderer                   |    Pages/s | Time/page |
-| -------------------------- | ---------: | --------: |
-| `@kitajs/html`             | 2,503 ± 38 |  0.400 ms |
-| `@vincle/core` (tree walk) | 1,834 ± 39 |  0.545 ms |
-| `preact-render-to-string`  | 1,004 ± 30 |  0.996 ms |
-| `react-dom/server`         |   844 ± 18 |  1.185 ms |
-| `hono/jsx`                 |   484 ± 12 |  2.066 ms |
+| Renderer                   | Pages/s | Time/page |
+| -------------------------- | ------: | --------: |
+| `@kitajs/html`             |   2,386 |  0.419 ms |
+| `@vincle/core` (tree walk) |   1,717 |  0.582 ms |
+| `preact-render-to-string`  |   1,018 |  0.982 ms |
+| `react-dom/server`         |     862 |  1.160 ms |
+| `hono/jsx`                 |     473 |  2.114 ms |
 
 These are in-process rendering costs, not HTTP request latency. Absolute times
 depend on hardware; the ratios above compare better across machines.
@@ -143,7 +148,7 @@ depend on hardware; the ratios above compare better across machines.
 Two differences compound in that column.
 
 **It renders a different string.** `realworld` contains no character needing an
-escape, so there 0.73× is a fair number. On any input carrying `&` or `<`, Vincle
+escape, so there 0.72× is a fair number. On any input carrying `&` or `<`, Vincle
 is doing work kitajs is not.
 
 **It uses a different architecture.** `@kitajs/html` returns a string
@@ -153,13 +158,16 @@ kitajs is faster.
 
 Vincle has a path with no tree: the [precompile transform](/integration/precompile)
 emits templates the way kitajs emits concatenations. Measured on the same
-100-row list, with byte-identical output, over 7 fresh processes on each engine:
+100-row list, with byte-identical output, over 7 fresh processes on each engine.
+This table was recorded on 8 December 2026, on a 2 vCPU Intel Xeon
+virtual machine under Linux, not on the machine of the tables above, so compare
+its columns with each other, not with those tables:
 
-| Renderer                    |   Bun / JSC |    Node / V8 |                                               |
-| --------------------------- | ----------: | -----------: | --------------------------------------------- |
-| `@vincle/core` (precompile) | **9.19** µs | **12.44** µs | escapes                                       |
-| `@kitajs/html` (`safe`)     |    12.92 µs |     18.06 µs | escapes → Vincle **1.40×** / **1.45×** faster |
-| `@kitajs/html` (default)    |     9.21 µs |     11.09 µs | does not escape                               |
+| Renderer                    |    Bun / JSC |    Node / V8 |                                               |
+| --------------------------- | -----------: | -----------: | --------------------------------------------- |
+| `@vincle/core` (precompile) | **13.32** µs | **15.90** µs | escapes                                       |
+| `@kitajs/html` (`safe`)     |     17.16 µs |     21.66 µs | escapes → Vincle **1.29×** / **1.36×** faster |
+| `@kitajs/html` (default)    |     13.06 µs |     10.52 µs | does not escape                               |
 
 So: on the tree-walking path Vincle is slower than kitajs, and on the
 comparable path it is faster. Both are true, and neither on its own is the
@@ -224,5 +232,4 @@ bun run --filter=@vincle/bench bench:stats -- --runs 8
 
 It prints the throughput and ratio tables above. A single run is not a
 measurement: the protocol, and what counts as a real delta, are in
-`apps/bench/README.md`. The like-for-like kitajs measurement is
-`apps/bench/src/ab-precompile-kita.js`.
+`apps/bench/README.md`.
