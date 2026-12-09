@@ -547,6 +547,28 @@ export class ElementAttr {
   }
 }
 
+/**
+ * Plan-attr serializer: the spaced fragment (` name="..."`, or `""`) for an
+ * attribute whose metadata the plan resolved once at module load.
+ *
+ * Name-only judgement is exact here because the precompile transform only
+ * puts an element in a plan when no attribute needs its element to be judged
+ * (animation writes still fall back to `jsx()`), and `meta` was built from the
+ * HTML name the transform emitted, the same name `jsxAttr` would receive.
+ */
+export function serializePlanAttr(meta: AttrMeta, value: unknown, urlList = false): string {
+  if (value === null || value === undefined) return "";
+  if (meta.name === "children" || meta.name === "key" || meta.name === "ref") return "";
+  if (!meta.valid) return "";
+  return attrFragment(
+    meta.name,
+    meta,
+    value,
+    " ",
+    urlList ? URL_LIST : meta.isUrlAttribute ? ONE_URL : NOT_URL,
+  );
+}
+
 /** `jsxAttr`'s serializer: final text, or an {@link ElementAttr} to resolve in its element. */
 export function serializeTemplateAttr(key: string, value: unknown): RawString | ElementAttr {
   const meta = attrMeta(key);
@@ -645,7 +667,7 @@ export function buildAttrs(attrs: Record<string, unknown>, tag: string): string 
  * `"rotate(0,360)"`) carries no scheme — and leaves no target spelling, literal
  * or computed, to get wrong.
  */
-function animationWritesUrls(attrs: Record<string, unknown>): boolean {
+export function animationWritesUrls(attrs: Record<string, unknown>): boolean {
   let targets = false;
   let writes = false;
   for (const key in attrs) {

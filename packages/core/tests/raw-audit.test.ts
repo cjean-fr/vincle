@@ -79,6 +79,68 @@ const AUDITED: RawSite[] = [
   },
   {
     file: "src/jsx-runtime.ts",
+    scope: "renderPlan",
+    kind: "new",
+    count: 1,
+    origin:
+      "Plan static parts joined with holes serialized by `escapeContent`, `RawString` values, or `serializePlanAttr`.",
+  },
+  {
+    file: "src/jsx-runtime.ts",
+    scope: "PlanComponentNode",
+    kind: "new",
+    count: 2,
+    origin: "A plan component's result rendered by `renderNode` under the eventual Provider.",
+  },
+  {
+    file: "src/jsx-runtime.ts",
+    scope: "dsihText",
+    kind: "raw",
+    count: 1,
+    origin:
+      "The `__html` of a `dangerouslySetInnerHTML` value, trusted HTML by the prop's own contract.",
+  },
+  {
+    file: "src/jsx-runtime.ts",
+    scope: "renderSpreadPlan",
+    kind: "new",
+    count: 1,
+    origin:
+      "A spread plan's start tag from `buildAttrs`, joined with plan parts and serialized holes.",
+  },
+  {
+    file: "src/jsx-runtime.ts",
+    scope: "jsxRawText",
+    kind: "new",
+    count: 2,
+    origin:
+      "Rawtext segments and holes escaped by `escapeRawTagContent`/`renderRawtextChild` in HTML, or ordinary rendering in foreign namespaces.",
+  },
+  {
+    file: "src/jsx-runtime.ts",
+    scope: "jsxMap",
+    kind: "new",
+    count: 1,
+    origin: "Synchronous map rows joined from `RawString` values and `escapeContent` output.",
+  },
+  {
+    file: "src/jsx-runtime.ts",
+    scope: "renderMapParts",
+    kind: "new",
+    count: 2,
+    origin:
+      "Map rows rendered by `renderValue` under the eventual Provider, after a synchronous prefix.",
+  },
+  {
+    file: "src/jsx-runtime.ts",
+    scope: "renderPlanFrom",
+    kind: "new",
+    count: 2,
+    origin:
+      "Plan static parts joined with holes rendered by `renderValue` or `serializePlanAttr` under the eventual Provider.",
+  },
+  {
+    file: "src/jsx-runtime.ts",
     scope: "jsxStatic",
     kind: "new",
     count: 1,

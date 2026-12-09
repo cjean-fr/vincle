@@ -42,6 +42,18 @@ export interface RuntimeHelpers {
    * transform degrades to `jsxTemplate` there, never to a missing import.
    */
   jsxStatic: boolean;
+  /**
+   * Whether the runtime exports `jsxPlanDef`, the descriptor-plan fold for
+   * templates with holes. Additive like `jsxStatic`: absent on an older
+   * dialect runtime, the transform keeps the tagged-template emission.
+   */
+  jsxPlan: boolean;
+  /** Whether the runtime exports `jsxMap`, the fused `.map()` child helper. */
+  jsxMap: boolean;
+  /** Whether the runtime exports `jsxPlanComponent`, the local-component plan caller. */
+  jsxPlanComponent: boolean;
+  /** Whether the runtime exports `jsxRawText`, the deferred rawtext helper. */
+  jsxRawText: boolean;
 }
 
 export interface TransformResult {
@@ -77,6 +89,32 @@ export interface TransformContext {
    * serializes, so the reference output is what gets emitted.
    */
   compatibility: boolean;
+  /** Descriptor plans registered so far, in registration order. */
+  plans: PlanDefRecord[];
+  /** Local components compiled to plan functions, by component name. */
+  componentPlans: Map<string, ComponentPlanRecord>;
+  /** Identifier prefix for hoisted plan constants, chosen to avoid collisions. */
+  planPrefix: string;
+}
+
+/** A local component compiled to a positional plan function. */
+export interface ComponentPlanRecord {
+  name: string;
+  planName: string;
+  props: { key: string; paramText: string }[];
+  body: AnyNode;
+  isAsync: boolean;
+  /** The body's static HTML when it has no holes, for usage folding. */
+  staticText?: string;
+}
+
+/** One hoisted `jsxPlanDef` constant: static parts, hole kinds, attr names. */
+export interface PlanDefRecord {
+  name: string;
+  parts: string[];
+  kinds: string;
+  attrs: string[];
+  spreadTag: string | null;
 }
 
 /** Minimal structural view of an oxc AST node for generic traversal. */

@@ -1,6 +1,13 @@
 import type { Renderable } from "./types.js";
 
-import { ElementAttr, serializeTemplateAttr } from "./attrs.js";
+import {
+  attrMeta,
+  buildAttrs,
+  ElementAttr,
+  serializePlanAttr,
+  serializeTemplateAttr,
+  type AttrMeta,
+} from "./attrs.js";
 import {
   ERR_DANGEROUS_HTML,
   ERR_AMBIGUOUS_HTML_CHILDREN,
@@ -8,9 +15,16 @@ import {
   ERR_VOID_CHILDREN,
   vincleTypeError,
 } from "./errors.js";
-import { escapeContent, isAsyncIterable, isIterable, valueToText } from "./escape.js";
+import {
+  escapeContent,
+  escapeRawTagContent,
+  isAsyncIterable,
+  isIterable,
+  joinRawTagContent,
+  valueToText,
+} from "./escape.js";
 import { ownChildren } from "./props.js";
-import { renderNode, settleCapped } from "./render.js";
+import { annotateComponentError, renderNode, renderRawtextChild, settleCapped } from "./render.js";
 import { isVoidElement, voidChildrenMessage } from "./serialize.js";
 import { invalidTagMessage, isValidTag, NS_HTML, type Namespace } from "./tag.js";
 import { renderElementAttr } from "./template-attrs.js";
@@ -320,6 +334,461 @@ export function jsxTemplateDeferred(
   return renderTemplate(templates, values);
 }
 
+// ── Descriptor plans: the Vincle-dialect fast path ──────────────────────────
+//
+// A plan is one call site's template with its hole kinds known at build time:
+// `a` attribute (metadata resolved once, here), `t` text/child expression,
+// `d` deferred child (component call, spread child). The transform emits
+// `jsxPlanDef(parts, kinds, attrNames)` once per site and calls the returned
+// function per render, so a render no longer re-derives attribute metadata,
+// start-tag positions, or deferred-value taxonomy per hole.
+//
+// The semantics are `jsxTemplateDeferred`'s, specialised: primitive holes
+// serialize synchronously; the first hole that may run user code (component,
+// array, object, promise) defers the whole plan to a `TemplateNode`, so
+// rendering still happens under the eventual Provider; once a hole suspends,
+// the remaining holes start concurrently through the bounded window.
+
+interface PlanDef {
+  readonly parts: readonly string[];
+  readonly kinds: string;
+  readonly attrMetas: readonly (AttrMeta | null)[];
+  /** Entry names for a spread plan's leading attr/spread holes, else null. */
+  readonly entryNames: readonly (string | null)[] | null;
+  readonly spreadTag: string | null;
+}
+
+export type JsxPlan = (...values: unknown[]) => RawString | TemplateNode;
+
+export function jsxPlanDef(
+  parts: readonly string[],
+  kinds: string,
+  attrNames: readonly string[] = [],
+  spreadTag: string | null = null,
+): JsxPlan {
+  if (parts.length !== kinds.length + 1) {
+    throw vincleTypeError(
+      `[vincle] jsxPlanDef: expected ${kinds.length + 1} static parts for ${kinds.length} holes, got ${parts.length}`,
+      ERR_INVALID_TAG,
+    );
+  }
+  const attrMetas: (AttrMeta | null)[] = new Array<AttrMeta | null>(kinds.length).fill(null);
+  const entryNames: (string | null)[] = [];
+  let attrIndex = 0;
+  for (let i = 0; i < kinds.length; i++) {
+    const kind = kinds[i];
+    if (kind === "a" || kind === "u") {
+      const name = attrNames[attrIndex++];
+      if (name === undefined) {
+        throw vincleTypeError(
+          `[vincle] jsxPlanDef: missing attribute name for hole ${i}`,
+          ERR_INVALID_TAG,
+        );
+      }
+      attrMetas[i] = attrMeta(name);
+      entryNames.push(name);
+    } else if (kind === "s") {
+      entryNames.push(null);
+    }
+  }
+  const plan: PlanDef = {
+    parts,
+    kinds,
+    attrMetas,
+    entryNames: spreadTag === null ? null : entryNames,
+    spreadTag,
+  };
+  return (...values: unknown[]) => renderPlan(plan, values);
+}
+
+/** Trusted HTML from a `dangerouslySetInnerHTML` value, as `jsx()` reads it. */
+function dsihText(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  const html = (value as { __html?: unknown }).__html;
+  if (html === null || html === undefined) return "";
+  return raw(html as string).value;
+}
+
+const DEFER = Symbol("vincle.plan.defer");
+
+/** One hole serialized synchronously, or DEFER when it needs the Provider. */
+function syncPlanHole(plan: PlanDef, values: unknown[], i: number): string | typeof DEFER {
+  const kind = plan.kinds[i];
+  const v = values[i];
+  if (kind === "a" || kind === "u") {
+    if (v instanceof Promise) return DEFER;
+    return serializePlanAttr(plan.attrMetas[i] as AttrMeta, v, kind === "u");
+  }
+  if (kind === "h") return dsihText(v);
+  if (kind === "r") return typeof v === "string" ? v : String(v);
+  if (typeof v === "string") return escapeContent(v);
+  if (typeof v === "number" || typeof v === "bigint") return String(v);
+  if (isRawString(v)) return v.value;
+  if (v === null || v === undefined || typeof v === "boolean") return "";
+  return DEFER;
+}
+
+/**
+ * Where a plan's trusted HTML is waiting to land. A `dangerouslySetInnerHTML`
+ * hole sits among the start tag's attributes, where the transform met it, but
+ * its text belongs after the tag's `>`: the assembler holds it until the
+ * static part that closes the tag, then inserts it there. A plan whose first
+ * part already closes the tag (a hand-written descriptor) inserts at the
+ * hole instead. The scan is quote-aware so a `>` inside a static attribute
+ * value is not mistaken for the tag's end; attr holes render balanced
+ * quotes, so quote state carries across parts unchanged.
+ */
+interface TagState {
+  closed: boolean;
+  quoteOpen: boolean;
+  pending: string | null;
+}
+
+function scanTagPart(part: string, quoteOpen: boolean): { gt: number; quoteOpen: boolean } {
+  let quote = quoteOpen;
+  for (let i = 0; i < part.length; i++) {
+    const code = part.charCodeAt(i);
+    if (code === 34) quote = !quote;
+    else if (code === 62 && !quote) return { gt: i, quoteOpen: quote };
+  }
+  return { gt: -1, quoteOpen: quote };
+}
+
+function appendPlanPart(state: TagState, out: string, part: string): string {
+  if (state.closed) return out + part;
+  const { gt, quoteOpen } = scanTagPart(part, state.quoteOpen);
+  state.quoteOpen = quoteOpen;
+  if (gt === -1) return out + part;
+  state.closed = true;
+  if (state.pending === null) return out + part;
+  const dsih = state.pending;
+  state.pending = null;
+  return out + part.slice(0, gt + 1) + dsih + part.slice(gt + 1);
+}
+
+function appendPlanHole(
+  state: TagState,
+  out: string,
+  kind: string | undefined,
+  text: string,
+): string {
+  if (kind === "h" && !state.closed) {
+    state.pending = text;
+    return out;
+  }
+  return out + text;
+}
+
+/** The tag state after static parts `0..upto`, for a plan resuming mid-tag. */
+function tagStateThrough(plan: PlanDef, values: unknown[], upto: number): TagState {
+  const state: TagState = { closed: false, quoteOpen: false, pending: null };
+  for (let i = 0; i <= upto && !state.closed; i++) {
+    const { gt, quoteOpen } = scanTagPart(plan.parts[i] ?? "", state.quoteOpen);
+    state.quoteOpen = quoteOpen;
+    if (gt !== -1) state.closed = true;
+  }
+  if (!state.closed) {
+    // A dsih hole before the resume point was already read by the caller;
+    // its text is still waiting for the tag to close.
+    for (let i = upto - 1; i >= 0; i--) {
+      if (plan.kinds[i] === "h") {
+        state.pending = dsihText(values[i]);
+        break;
+      }
+    }
+  }
+  return state;
+}
+
+function renderPlan(plan: PlanDef, values: unknown[]): RawString | TemplateNode {
+  if (plan.spreadTag !== null) return renderSpreadPlan(plan, values);
+  const state: TagState = { closed: false, quoteOpen: false, pending: null };
+  let out = appendPlanPart(state, "", plan.parts[0] ?? "");
+  for (let i = 0; i < plan.kinds.length; i++) {
+    const text = syncPlanHole(plan, values, i);
+    if (text === DEFER) return deferPlan(plan, out, values, i);
+    out = appendPlanPart(
+      state,
+      appendPlanHole(state, out, plan.kinds[i], text),
+      plan.parts[i + 1] ?? "",
+    );
+  }
+  return new RawString(out);
+}
+
+/**
+ * A spread plan's start tag: merge the entries in source order into one
+ * props record (later wins, as the object `jsx()` builds), then let
+ * `buildAttrs` judge the whole bag against the tag — alias rule, drops and
+ * animation URLs included.
+ */
+function spreadStartTag(
+  plan: PlanDef,
+  values: unknown[],
+): { text: string | Promise<string>; entries: number; dsih: string } {
+  const record: Record<string, unknown> = {};
+  let entries = 0;
+  for (let i = 0; i < plan.kinds.length; i++) {
+    const kind = plan.kinds[i];
+    if (kind !== "a" && kind !== "s") break;
+    entries++;
+    if (kind === "s") {
+      const spread = values[i];
+      if (spread !== null && spread !== undefined) Object.assign(record, spread);
+    } else {
+      record[plan.entryNames?.[i] as string] = values[i];
+    }
+  }
+  const dsih = Object.hasOwn(record, "dangerouslySetInnerHTML")
+    ? dsihText(record["dangerouslySetInnerHTML"])
+    : "";
+  return { text: buildAttrs(record, plan.spreadTag as string), entries, dsih };
+}
+
+function renderSpreadPlan(plan: PlanDef, values: unknown[]): RawString | TemplateNode {
+  const start = spreadStartTag(plan, values);
+  const afterStart = (attrText: string): RawString | TemplateNode => {
+    const rest = plan.parts[start.entries] ?? "";
+    const gt = rest.indexOf(">");
+    const out =
+      (plan.parts[0] ?? "") + attrText + rest.slice(0, gt + 1) + start.dsih + rest.slice(gt + 1);
+    let tail = out;
+    for (let i = start.entries; i < plan.kinds.length; i++) {
+      const text = syncPlanHole(plan, values, i);
+      if (text === DEFER) return deferPlan(plan, tail, values, i);
+      tail += text + (plan.parts[i + 1] ?? "");
+    }
+    return new RawString(tail);
+  };
+  if (typeof start.text !== "string") {
+    const pending = start.text;
+    return new TemplateNode((ns = NS_HTML) =>
+      pending.then((attrText) => {
+        const rendered = afterStart(attrText);
+        return rendered instanceof TemplateNode ? rendered.render(ns) : rendered;
+      }),
+    );
+  }
+  return afterStart(start.text);
+}
+
+function deferPlan(plan: PlanDef, prefix: string, values: unknown[], from: number): TemplateNode {
+  return new TemplateNode((ns = NS_HTML) => renderPlanFrom(plan, prefix, values, from, ns));
+}
+
+function renderPlanHole(
+  plan: PlanDef,
+  values: unknown[],
+  i: number,
+  ns: Namespace,
+): string | Promise<string> {
+  const kind = plan.kinds[i];
+  const v = values[i];
+  if (kind === "a" || kind === "u") {
+    const meta = plan.attrMetas[i] as AttrMeta;
+    const urlList = kind === "u";
+    return v instanceof Promise
+      ? v.then((resolved) => serializePlanAttr(meta, resolved, urlList))
+      : serializePlanAttr(meta, v, urlList);
+  }
+  if (kind === "h") return dsihText(v);
+  if (kind === "r") return typeof v === "string" ? v : String(v);
+  return renderValue(v, holeNamespace(plan.parts, ns, i));
+}
+
+function renderPlanFrom(
+  plan: PlanDef,
+  prefix: string,
+  values: unknown[],
+  from: number,
+  ns: Namespace,
+): RawString | Promise<RawString> {
+  const state = tagStateThrough(plan, values, from);
+  let out = prefix;
+  for (let i = from; i < plan.kinds.length; i++) {
+    const text = renderPlanHole(plan, values, i, ns);
+    if (typeof text !== "string") {
+      // First suspension: the remaining holes start concurrently, in document
+      // order out, through the same bounded window as the tree walk.
+      const rest = plan.kinds.length - i;
+      return settleCapped(rest, (index) =>
+        index === 0 ? text : renderPlanHole(plan, values, i + index, ns),
+      ).then((texts) => {
+        let tail = out;
+        for (let j = 0; j < rest; j++) {
+          tail = appendPlanPart(
+            state,
+            appendPlanHole(state, tail, plan.kinds[i + j], texts[j] ?? ""),
+            plan.parts[i + j + 1] ?? "",
+          );
+        }
+        return new RawString(tail);
+      });
+    }
+    out = appendPlanPart(
+      state,
+      appendPlanHole(state, out, plan.kinds[i], text),
+      plan.parts[i + 1] ?? "",
+    );
+  }
+  return new RawString(out);
+}
+
+/**
+ * Rawtext content (`<script>`/`<style>`) whose namespace the compiled tree
+ * does not settle: the decision is deferred to render time. In HTML the
+ * segments and holes take the rawtext rule and are joined so a closing tag
+ * cannot recompose across a boundary; in SVG/MathML they are ordinary
+ * markup children.
+ */
+export function jsxRawText(
+  tag: string,
+  segments: readonly string[],
+  ...values: unknown[]
+): TemplateNode {
+  return new TemplateNode((ns = NS_HTML) => {
+    const html = ns === NS_HTML;
+    const fragmentCount = segments.length + values.length;
+    const renderFragment = (index: number): string | Promise<string> => {
+      if (index % 2 === 0) {
+        const segment = segments[index / 2] ?? "";
+        return html ? escapeRawTagContent(segment, tag) : escapeContent(segment);
+      }
+      const value = values[(index - 1) / 2];
+      return html ? renderRawtextChild(value, tag) : renderValue(value, ns);
+    };
+    const join = (out: string, text: string): string =>
+      html ? joinRawTagContent(out, text, tag) : out + text;
+    let out = "";
+    for (let i = 0; i < fragmentCount; i++) {
+      const text = renderFragment(i);
+      if (typeof text !== "string") {
+        const rest = fragmentCount - i;
+        return settleCapped(rest, (index) => (index === 0 ? text : renderFragment(i + index))).then(
+          (texts) => {
+            let tail = out;
+            for (const part of texts) tail = join(tail, part);
+            return new RawString(tail);
+          },
+        );
+      }
+      out = join(out, text);
+    }
+    return new RawString(out);
+  });
+}
+
+/**
+ * Fused `.map()` child: invoke every callback eagerly, exactly as
+ * `Array.prototype.map` would, concatenate synchronous rows directly, and
+ * defer only the rendering of rows that need the Provider (components,
+ * promises, nested templates). A non-array receiver keeps its own `map`.
+ */
+export function jsxMap(
+  source: unknown,
+  callback: (value: any, index: number, array: any[]) => unknown,
+): unknown {
+  if (!Array.isArray(source)) {
+    return (source as { map: (cb: typeof callback) => unknown }).map(callback);
+  }
+  let out = "";
+  let deferred: unknown[] | null = null;
+  for (let i = 0; i < source.length; i++) {
+    const row = callback(source[i], i, source);
+    if (deferred !== null) {
+      deferred.push(row);
+    } else if (isRawString(row)) {
+      out += row.value;
+    } else if (typeof row === "string") {
+      out += escapeContent(row);
+    } else if (typeof row === "number" || typeof row === "bigint") {
+      out += row;
+    } else if (row === null || row === undefined || typeof row === "boolean") {
+      // No text.
+    } else {
+      deferred = [out, row];
+    }
+  }
+  if (deferred === null) return new RawString(out);
+  const parts = deferred;
+  return new TemplateNode((ns = NS_HTML) => renderMapParts(parts, ns));
+}
+
+function renderMapParts(parts: unknown[], ns: Namespace): RawString | Promise<RawString> {
+  let out = parts[0] as string;
+  for (let i = 1; i < parts.length; i++) {
+    const text = renderValue(parts[i], ns);
+    if (typeof text !== "string") {
+      const rest = parts.length - i;
+      return settleCapped(rest, (index) =>
+        index === 0 ? text : renderValue(parts[i + index], ns),
+      ).then((texts) => new RawString(out + texts.join("")));
+    }
+    out += text;
+  }
+  return new RawString(out);
+}
+
+/**
+ * A local component compiled to a plan function: the call is deferred to
+ * render time (under the eventual Provider), with the same error annotation
+ * the tree walk applies. `args` were evaluated at the usage site, in source
+ * order, exactly as the props object of `jsx()` would evaluate them.
+ */
+export function jsxPlanComponent(
+  planFn: (...args: any[]) => unknown,
+  name: string,
+  args: unknown[],
+): TemplateNode {
+  return new PlanComponentNode(planFn, name, args);
+}
+
+/**
+ * A plan component awaiting its Provider. `renderText` is the fast path the
+ * plan and map renderers take: it calls the plan function and renders its
+ * result to text directly, without the `RawString` round-trip `render()`
+ * owes the public `TemplateNode` contract.
+ */
+class PlanComponentNode extends TemplateNode {
+  readonly #planFn: (...args: any[]) => unknown;
+  readonly #name: string;
+  readonly #args: unknown[];
+
+  constructor(planFn: (...args: any[]) => unknown, name: string, args: unknown[]) {
+    super((ns = NS_HTML) => {
+      const rendered = this.renderText(ns);
+      return rendered instanceof Promise
+        ? rendered.then((text) => new RawString(text))
+        : new RawString(rendered);
+    });
+    this.#planFn = planFn;
+    this.#name = name;
+    this.#args = args;
+  }
+
+  renderText(ns: Namespace): string | Promise<string> {
+    let result: unknown;
+    try {
+      result = this.#planFn(...this.#args);
+    } catch (error) {
+      return Promise.reject(annotateComponentError(error, this.#name));
+    }
+    if (result instanceof Promise) {
+      return result.then(
+        (value) => renderNode(value, ns),
+        (error: unknown) => {
+          throw annotateComponentError(error, this.#name);
+        },
+      );
+    }
+    try {
+      return renderNode(result, ns);
+    } catch (error) {
+      return Promise.reject(annotateComponentError(error, this.#name));
+    }
+  }
+}
+
 /**
  * Append one hole's text, dropping the separator a dropped attribute leaves.
  *
@@ -408,6 +877,7 @@ function renderTemplateAsync(
  * see `isDeferredValue`.
  */
 function renderValue(v: unknown, ns: Namespace = NS_HTML): string | Promise<string> {
+  if (v instanceof PlanComponentNode) return v.renderText(ns);
   if (isTemplateNode(v)) {
     const rendered = v.render(ns);
     return rendered instanceof Promise ? rendered.then((value) => value.value) : rendered.value;

@@ -326,7 +326,7 @@ function renderChild(
 const isElementNode = (v: unknown): boolean => isVNode(v) && typeof v.tag === "string";
 
 /** `renderNode` with the rawtext rule attached, kept apart so the hot path has no `rawtextTag` parameter. */
-function renderRawtextChild(child: unknown, rawtextTag: string): string | Promise<string> {
+export function renderRawtextChild(child: unknown, rawtextTag: string): string | Promise<string> {
   if (child instanceof Promise) return child.then((r) => renderRawtextChild(r, rawtextTag));
   if (isTemplateNode(child)) return renderNode(child, NS_HTML);
   // Components are invoked here so their result keeps the rule.
@@ -410,10 +410,15 @@ function componentName(comp: ComponentTag): string {
 
 /** Prefix an error's message with the name of the component that threw, once. */
 function annotate(error: unknown, comp: ComponentTag): unknown {
+  return annotateComponentError(error, componentName(comp));
+}
+
+/** The same annotation, for a component the precompile transform compiled to a plan. */
+export function annotateComponentError(error: unknown, name: string): unknown {
   if (!(error instanceof Error) || ANNOTATED.has(error)) return error;
   ANNOTATED.add(error);
   try {
-    error.message = `[${componentName(comp)}] ${error.message}`;
+    error.message = `[${name}] ${error.message}`;
   } catch {
     // Frozen error or getter-only `message`: not worth failing the render.
   }

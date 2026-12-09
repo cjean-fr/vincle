@@ -36,6 +36,24 @@ function transformVincle(code: string, id = "/src/app.tsx"): string {
   return result.code;
 }
 
+/** The same dialect runtime, with descriptor plans detected at build time. */
+function transformPlan(code: string, id = "/src/app.tsx"): string {
+  const result = precompileTransform(
+    code,
+    id,
+    { runtimeSource: RT },
+    jsxAttr,
+    staticEscape,
+    true,
+    true,
+    true,
+    true,
+    true,
+  );
+  if (!result) throw new Error("expected a transform result, got null");
+  return result.code;
+}
+
 /**
  * Binding errors from the real TypeScript compiler. Module resolution is
  * irrelevant here: the failure this guards against is two local bindings with
@@ -339,6 +357,88 @@ describe("precompileTransform", () => {
       const out = transformVincle(`const a = <div class="x">hello</div>;`);
       expect(out).toContain('jsxStatic`<div class="x">hello</div>`');
       expect(out).toContain("jsxStatic");
+    });
+
+    it("emits descriptor plans when the runtime exports jsxPlanDef", () => {
+      const out = transformPlan(
+        `const a = <ul>{rows.map(r => <li data-index={r.index}>{r.text}</li>)}</ul>;`,
+      );
+      expect(out).toContain('jsxPlanDef(["<li",">","</li>"], "at", ["data-index"])');
+      expect(out).toContain("_vinclePlan0(r.index, r.text)");
+      expect(out).toContain('jsxPlanDef(["<ul>","</ul>"], "t", [])');
+      expect(out).toContain("jsxMap(rows, r => _vinclePlan0(r.index, r.text))");
+      expect(out).not.toContain("jsxAttr");
+      expect(out).not.toContain("jsxTemplateDeferred");
+    });
+
+    it("compiles a local component to a plan function", () => {
+      const out = transformPlan(
+        `function Item({ name, price }) { return <li>{name}:{price}</li>; } const a = <ul>{items.map(p => <Item name={p.name} price={p.price} />)}</ul>;`,
+      );
+      expect(out).toContain("function _vinclePlanC0(name, price) { return _vinclePlan");
+      expect(out).toContain('jsxPlanComponent(_vinclePlanC0, "Item", [(p.name), (p.price)])');
+      expect(out).toContain("jsxMap(items, p => jsxPlanComponent");
+    });
+
+    it("plans rawtext, dsih, animations and spreads", () => {
+      const script = transformPlan(`const a = <script>{JSON.stringify(data)}</script>;`);
+      expect(script).toContain('jsxRawText("script", ["",""]');
+      const dsih = transformPlan(`const a = <div dangerouslySetInnerHTML={{ __html: html }} />;`);
+      expect(dsih).toContain('"h"');
+      const anim = transformPlan(`const a = <animate attributeName="href" values={v} />;`);
+      expect(anim).toContain('"u", ["values"]');
+      const spread = transformPlan(`const a = <div id={id} {...rest} class="x" />;`);
+      expect(spread).toContain('"asa"');
+      expect(spread).toContain('"div"');
+    });
+
+    it("folds literal holes, conditional literals, class arrays and static styles", () => {
+      const out = transformPlan(
+        `const a = <div class={["btn", on && "on"]} style={{ color: "red" }} title={ok ? "yes" : "no"}>{42}{ok ? "<yes>" : "no"}</div>;`,
+      );
+      expect(out).toContain("color:red");
+      expect(out).toContain(".filter(Boolean).join");
+      expect(out).toContain('"arr"');
+      expect(out).toContain("42");
+      expect(out).not.toContain("_vinclePlan0(42");
+    });
+
+    it("folds a static local component usage to jsxStatic", () => {
+      const out = transformPlan(
+        `function Badge() { return <span class="badge">new</span>; } const a = <div><Badge /></div>;`,
+      );
+      expect(out).toContain('<span class="badge">new</span>');
+      expect(out).not.toContain("jsxPlanComponent(_vinclePlanC0");
+    });
+
+    it("keeps jsx() for a local component usage it cannot prove", () => {
+      const out = transformPlan(
+        `function Item({ name }) { return <li>{name}</li>; } const a = <Item {...props} />;`,
+      );
+      expect(out).toContain("jsx(Item, { ...(props) })");
+      expect(out).not.toContain("jsxPlanComponent(_vinclePlanC0");
+    });
+
+    it("keeps tagged templates when the runtime predates jsxPlanDef", () => {
+      const out = transformVincle(`const a = <div id={id}>{text}</div>;`);
+      expect(out).toContain("jsxTemplateDeferred");
+      expect(out).not.toContain("jsxPlanDef");
+    });
+
+    it("never emits descriptor plans in compatibility mode", () => {
+      const out = transform(`const a = <div id={id}>{text}</div>;`);
+      expect(out).not.toContain("jsxPlanDef");
+      expect(out).toContain("jsxAttr");
+    });
+
+    it("deduplicates identical plans and avoids identifier collisions", () => {
+      const out = transformPlan(
+        `const _vinclePlan0 = 1; const a = <div>{x}</div>; const b = <div>{y}</div>;`,
+      );
+      expect(out).toContain("const _vinclePlan_0 = jsxPlanDef");
+      expect(out).toContain("_vinclePlan_0(x)");
+      expect(out).toContain("_vinclePlan_0(y)");
+      expect(out.match(/jsxPlanDef\(/g)).toHaveLength(1);
     });
 
     it("keeps jsxTemplate for a hole-less template when the runtime predates jsxStatic", () => {
