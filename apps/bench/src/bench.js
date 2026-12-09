@@ -16,7 +16,6 @@
 
 import { createElement as kita } from "@kitajs/html";
 import * as Vincle from "@vincle/core";
-import * as PrecompileRuntime from "@vincle/core/jsx-precompile-runtime";
 import { jsx } from "@vincle/core/jsx-runtime";
 import { jsx as honoJsx } from "hono/jsx";
 import { measure } from "mitata";
@@ -25,6 +24,13 @@ import { render as preactRender } from "preact-render-to-string";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { renderArray } from "./fixtures/arrays.precompiled.mjs";
+import { renderList } from "./fixtures/list.precompiled.mjs";
+import {
+  Locale,
+  renderProviderStatic,
+  renderProviderTranslations,
+} from "./fixtures/provider.precompiled.mjs";
 import { NAME, generatePurchases } from "./realworld/data.js";
 import { render as realworldHono } from "./realworld/hono.js";
 import { render as realworldKita } from "./realworld/kitajs.js";
@@ -33,9 +39,7 @@ import { render as realworldReact } from "./realworld/react.js";
 import { render as realworldPrecompiled } from "./realworld/shared.precompiled.mjs";
 import { render as realworldVincle } from "./realworld/vincle.js";
 
-const { createContext, renderToString, useContext } = Vincle;
-const { jsxAttr, jsxEscape, jsxEscapeDeferred, jsxTemplate, jsxTemplateDeferred } =
-  PrecompileRuntime;
+const { renderToString, useContext } = Vincle;
 
 // Data
 
@@ -100,45 +104,30 @@ const stackAppReact = reactTrees.stackApp;
 const stackAppPreact = preactTrees.stackApp;
 const stackAppHono = honoTrees.stackApp;
 
-// 4. Precompile: the same list, both ways
+// 4. Precompile: the same documents, both ways
 //
 // A second renderer, with hot loops of its own that no case above exercises, and
-// the one case where the two terms are both ours: what the precompile transform
-// emits against the tree walk it replaces. The shape is what the transform
-// actually emits, and the bytes are asserted equal below: a ratio between two
+// the cases where the two terms are both ours: what the precompile transform
+// emits against the tree walk it replaces. The precompile terms are generated
+// from the JSX sources in src/fixtures by gen-precompile.mjs, never written by
+// hand: a hand-kept `jsxTemplate` fixture measures what the transform emitted
+// when the fixture was written, and stops measuring the transform the day the
+// emission changes. The tree-walk terms below are the same documents as
+// `jsx()` calls, and the bytes are asserted equal: a ratio between two
 // documents would be a ratio between two workloads.
 
-// A row the way a template really comes out: literal markup the transform inlines,
-// and holes for what it cannot know. The mix is the measurement: with nothing
-// literal the transform has nothing to inline and the two paths are level (3% on
-// this list), with a literal class it is 35%. A fixture at either end would
-// answer a question nobody has.
 const PRECOMPILE_ROWS = 100;
-const PRECOMPILE_LI = ['<li class="item" ', ">", "</li>"];
-const PRECOMPILE_UL = ['<ul class="list">', "</ul>"];
 const precompileData = Array.from({ length: PRECOMPILE_ROWS }, (_, i) => ({
   index: i,
   text: `Item ${i}: a & b < c`,
 }));
 
-// Provider fixtures: one source with ten literal paragraphs and one with many
-// readers. Both paths perform the same work outside what the JSX transform
-// itself can eliminate; a runtime map versus precomputed literals would not.
-const Locale = createContext?.("fr");
-const staticRows =
-  '<p class="row">Static 0</p><p class="row">Static 1</p><p class="row">Static 2</p>' +
-  '<p class="row">Static 3</p><p class="row">Static 4</p><p class="row">Static 5</p>' +
-  '<p class="row">Static 6</p><p class="row">Static 7</p><p class="row">Static 8</p>' +
-  '<p class="row">Static 9</p>';
+// Provider fixtures: one document with ten literal paragraphs and one with many
+// readers (src/fixtures/provider.tsx). Locale comes from the generated module
+// so both paths read one context instance.
 const translatedRows = Array.from({ length: 100 }, (_, i) => i);
 const LocaleReader = ({ index }) => jsx("li", { children: `${useContext(Locale)}:${index}` });
-// The transform emits these two direct helpers for a template-literal text
-// hole. Precompile the reader as well as the outer <ul>, as a real build does.
-const PrecompiledLocaleReader = ({ index }) =>
-  jsxTemplate(["<li>", "</li>"], jsxEscape(`${useContext(Locale)}:${index}`));
 const StaticReader = () => jsx("b", { children: useContext(Locale) });
-const PrecompiledStaticReader = () =>
-  jsxTemplateDeferred(["<b>", "</b>"], jsxEscapeDeferred(useContext(Locale)));
 
 function providerStaticRuntime() {
   return jsx(Locale.Provider, {
@@ -160,39 +149,16 @@ function providerStaticRuntime() {
     }),
   });
 }
-// A tagged template's strings are one array per call site, which is what the
-// transform emits: built once, not on each render.
-const providerStaticStrings = [`<main>${staticRows}`, "</main>"];
-function providerStaticPrecompile() {
-  return jsx(Locale.Provider, {
-    value: "en",
-    children: jsxTemplateDeferred(providerStaticStrings, jsx(PrecompiledStaticReader, {})),
-  });
-}
 function providerTranslationsRuntime() {
   return jsx(Locale.Provider, {
     value: "en",
     children: jsx("ul", { children: translatedRows.map((index) => jsx(LocaleReader, { index })) }),
   });
 }
-function providerTranslationsPrecompile() {
-  return jsx(Locale.Provider, {
-    value: "en",
-    children: jsxTemplateDeferred(
-      ["<ul>", "</ul>"],
-      translatedRows.map((index) => jsx(PrecompiledLocaleReader, { index })),
-    ),
-  });
-}
 
-/** What the transform emits. */
+/** What the transform emits, generated from fixtures/list.tsx. */
 function precompileList() {
-  const rows = [];
-  for (let i = 0; i < PRECOMPILE_ROWS; i++) {
-    const { index, text } = precompileData[i];
-    rows[i] = jsxTemplate(PRECOMPILE_LI, jsxAttr("data-index", index), jsxEscape(text));
-  }
-  return jsxTemplate(PRECOMPILE_UL, jsxEscape(rows));
+  return renderList(precompileData);
 }
 
 /** The same list as a tree, which is what the transform starts from. */
@@ -206,7 +172,7 @@ function runtimeList() {
 }
 
 // Primitive array holes are distinct from rows of pre-rendered RawStrings.
-const ARRAY_TEMPLATE = ["<div>", "</div>"];
+// The precompile term is generated from fixtures/arrays.tsx.
 const arrayFixtures = {
   "array-small": Array.from({ length: 16 }, (_, i) => `Item ${i}: a & b < c`),
   "array-large": Array.from({ length: 1000 }, (_, i) => `Item ${i}: a & b < c`),
@@ -230,7 +196,7 @@ const CASES = {
   text: `text: ${TEXT_REPEATS}× Bavaria block (preact bench port)`,
   stack: `stack: ${STACK_REPEATS}× ${STACK_DEPTH}-deep tree (preact bench port)`,
   realworld: `realworld: full page, ${PURCHASES.length} purchases (kitajs port)`,
-  precompile: `precompile: ${PRECOMPILE_ROWS}-row list, tree walk vs jsxTemplate (vincle only)`,
+  precompile: `precompile: ${PRECOMPILE_ROWS}-row list, tree walk vs the real precompile transform (vincle only)`,
   "realworld-precompile": `realworld-precompile: full page, ${PURCHASES.length} purchases, tree walk vs the real precompile transform (vincle only)`,
   "provider-static": "provider-static: root Provider, mostly literal markup",
   "provider-translations": "provider-translations: root Provider, 100 readers",
@@ -274,7 +240,7 @@ const BENCHES = [
   ["realworld", "@kitajs/html", () => rwKita()],
 
   ["precompile", "@vincle/core", () => renderToString(runtimeList())],
-  ["precompile", "@vincle/core (precompile)", () => renderToString(precompileList())],
+  ["precompile", "@vincle/core (precompile)", () => precompileList()],
 
   ["realworld-precompile", "@vincle/core", () => rwVincle()],
   ["realworld-precompile", "@vincle/core (precompile)", () => rwPrecompiled()],
@@ -282,22 +248,18 @@ const BENCHES = [
 if (Locale) {
   BENCHES.push(
     ["provider-static", "@vincle/core", () => renderToString(providerStaticRuntime())],
-    [
-      "provider-static",
-      "@vincle/core (precompile)",
-      () => renderToString(providerStaticPrecompile()),
-    ],
+    ["provider-static", "@vincle/core (precompile)", () => renderProviderStatic()],
     ["provider-translations", "@vincle/core", () => renderToString(providerTranslationsRuntime())],
     [
       "provider-translations",
       "@vincle/core (precompile)",
-      () => renderToString(providerTranslationsPrecompile()),
+      () => renderProviderTranslations(translatedRows),
     ],
   );
 }
 for (const [kase, values] of Object.entries(arrayFixtures)) {
   const runtime = () => renderToString(jsx("div", { children: values }));
-  const precompiled = () => renderToString(jsxTemplate(ARRAY_TEMPLATE, jsxEscape(values)));
+  const precompiled = () => renderArray(values);
   if ((await runtime()) !== (await precompiled())) throw new Error(`${kase}: paths differ`);
   BENCHES.push([kase, "@vincle/core", runtime], [kase, "@vincle/core (precompile)", precompiled]);
 }
@@ -328,10 +290,7 @@ for (const [kase, values] of Object.entries(arrayFixtures)) {
 // Two implementations, one document: a ratio between different bytes would be a
 // ratio between different workloads.
 {
-  const [tree, template] = await Promise.all([
-    renderToString(runtimeList()),
-    renderToString(precompileList()),
-  ]);
+  const [tree, template] = await Promise.all([renderToString(runtimeList()), precompileList()]);
   if (tree !== template) {
     throw new Error("precompile and the tree walk do not render the same list");
   }
@@ -362,14 +321,16 @@ for (const [kase, name, fn] of BENCHES) {
   results.push({ case: kase, name, opsPerSec: 1e9 / avg });
 }
 if (Locale) {
-  for (const [runtime, precompiled] of [
-    [providerStaticRuntime, providerStaticPrecompile],
-    [providerTranslationsRuntime, providerTranslationsPrecompile],
-  ]) {
-    if ((await renderToString(runtime())) !== (await renderToString(precompiled()))) {
-      throw new Error("Provider paths rendered different markup");
-    }
-  }
+  const [staticTree, staticPre] = await Promise.all([
+    renderToString(providerStaticRuntime()),
+    renderProviderStatic(),
+  ]);
+  if (staticTree !== staticPre) throw new Error("Provider paths rendered different markup");
+  const [transTree, transPre] = await Promise.all([
+    renderToString(providerTranslationsRuntime()),
+    renderProviderTranslations(translatedRows),
+  ]);
+  if (transTree !== transPre) throw new Error("Provider paths rendered different markup");
 }
 
 // `--json` emits one machine-readable line and nothing else: a single run of
