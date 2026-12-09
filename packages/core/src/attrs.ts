@@ -312,6 +312,8 @@ export interface AttrMeta {
   readonly valid: boolean;
   /** ` name="`: the opening of a string attribute written after a space, built once. */
   readonly spaced: string;
+  /** `name="`: the same opening without the separator, for a template hole. */
+  readonly bare: string;
   readonly isUrlAttribute: boolean;
   /**
    * Whether the value's judge depends on the element it sits on: an
@@ -351,6 +353,7 @@ export function attrMeta(key: string): AttrMeta {
       name,
       valid: isValidAttrName(name),
       spaced: ` ${name}="`,
+      bare: `${name}="`,
       isUrlAttribute: URL_ATTRIBUTES.has(name),
       // `attributename` too: the parser adjusts it to `attributeName` in SVG.
       elementBound: ANIMATED_URL_ATTRIBUTES.has(name) || name.toLowerCase() === "attributename",
@@ -436,21 +439,23 @@ function attrFragment(
   const attrName = meta.name;
   const type = typeof value;
 
+  const opening =
+    prefix === " " ? meta.spaced : prefix === "" ? meta.bare : `${prefix}${attrName}="`;
+
   // Frequency order, from here down.
   if (type === "string") {
     let str = value as string;
     if (url !== NOT_URL && !isAllowedUrl(str, url)) str = "#blocked";
-    if (prefix === " ") return meta.spaced + escapeAttr(str) + '"';
-    return `${prefix}${attrName}="${escapeAttr(str)}"`;
+    return opening + escapeAttr(str) + '"';
   }
 
   if (type === "boolean") {
     if (BOOLEAN_ATTRIBUTES.has(attrName)) return value ? `${prefix}${attrName}` : "";
-    return `${prefix}${attrName}="${value}"`;
+    return opening + value + '"';
   }
 
   if (type === "number" || type === "bigint") {
-    return `${prefix}${attrName}="${value}"`;
+    return opening + value + '"';
   }
 
   // A function can't be serialized; discouraging it is
@@ -462,7 +467,7 @@ function attrFragment(
   // Checked before style/class: a RawString is an object, so testing it after
   // would iterate its own keys as if it were a style bag.
   if (isRawString(value)) {
-    return `${prefix}${attrName}="${rawAttrValue(value.value)}"`;
+    return opening + rawAttrValue(value.value) + '"';
   }
 
   // A trusted scheme, and nothing else: the value is still escaped, so unlike
@@ -470,24 +475,24 @@ function attrFragment(
   // non-URL attribute is just a string. The branch answers no position
   // differently, which is why it needs no `url`.
   if (isRawUrl(value)) {
-    return `${prefix}${attrName}="${escapeAttr(value.value)}"`;
+    return opening + escapeAttr(value.value) + '"';
   }
 
   // Only a plain object is a style bag: a class instance (`style={new Date()}`)
   // isn't, and falls through to `String(value)` like any other attribute.
   if (attrName === "style" && isPlainObject(value)) {
     const styleStr = styleToString(value as Record<string, string | number | null | undefined>);
-    return styleStr ? `${prefix}style="${escapeAttr(styleStr)}"` : "";
+    return styleStr ? opening + escapeAttr(styleStr) + '"' : "";
   }
 
   if (attrName === "class" && Array.isArray(value)) {
     const s = classToString(value as unknown[]);
-    return s ? `${prefix}class="${escapeAttr(s)}"` : "";
+    return s ? opening + escapeAttr(s) + '"' : "";
   }
 
   let str = String(value);
   if (url !== NOT_URL && !isAllowedUrl(str, url)) str = "#blocked";
-  return `${prefix}${attrName}="${escapeAttr(str)}"`;
+  return opening + escapeAttr(str) + '"';
 }
 
 /**
@@ -723,9 +728,17 @@ const RE_STYLE_VALUE_ESCAPE = /[\\;]/g;
  * `ms-flex-align` and needs the leading hyphen back. Same rule as React's
  * `hyphenateStyleName`; `WebkitBoxOrient` and `--custom-prop` are already right.
  */
-function styleProp(key: string): string {
+const STYLE_PROP_CACHE = new Map<string, string | null>();
+const STYLE_PROP_CACHE_MAX = 512;
+
+function styleProp(key: string): string | null {
+  let prop = STYLE_PROP_CACHE.get(key);
+  if (prop !== undefined) return prop;
   const kebab = camelToKebab(key);
-  return kebab.startsWith("ms-") ? "-" + kebab : kebab;
+  const resolved = kebab.startsWith("ms-") ? "-" + kebab : kebab;
+  prop = RE_INVALID_STYLE_PROP.test(resolved) ? null : resolved;
+  if (STYLE_PROP_CACHE.size < STYLE_PROP_CACHE_MAX) STYLE_PROP_CACHE.set(key, prop);
+  return prop;
 }
 
 function styleToString(obj: Record<string, string | number | null | undefined>): string {
@@ -735,7 +748,7 @@ function styleToString(obj: Record<string, string | number | null | undefined>):
     const value = obj[key];
     if (value === null || value === undefined) continue;
     const prop = styleProp(key);
-    if (RE_INVALID_STYLE_PROP.test(prop)) continue;
+    if (prop === null) continue;
     const str = typeof value === "string" ? value : String(value);
     if (RE_UNSAFE_STYLE_VALUE.test(str)) {
       if (RE_STYLE_VALUE_CONTROLS.test(str)) continue;

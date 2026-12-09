@@ -124,19 +124,47 @@ export function jsxEscape(
   if (typeof v === "string") return new RawString(escapeContent(v));
   if (isRawString(v)) return v;
   if (isVNode(v)) return v;
-  if (Array.isArray(v)) return hasDeferredChild(v) ? jsxEscapeDeferred(v) : escapeArray(v);
+  if (Array.isArray(v)) return escapeArray(v);
   if (v !== null && (typeof v === "object" || typeof v === "function")) return jsxEscapeDeferred(v);
   return new RawString(valueToText(v));
 }
 
-function hasDeferredChild(values: unknown[]): boolean {
-  for (const value of values) {
-    if (Array.isArray(value) && hasDeferredChild(value)) return true;
-    if (value !== null && value !== undefined && !isRawString(value)) {
-      if (typeof value === "object" || typeof value === "function") return true;
+/**
+ * Escape an array in one pass. Primitives and `RawString`s accumulate; the
+ * first value that may run user code (an object, a function, a node, a
+ * promise, or a nested array holding one) defers the whole array instead, so
+ * coercion and component rendering still happen under the eventual Provider.
+ * The accumulated prefix is pure text, so discarding it on that rare path
+ * changes no evaluation order.
+ */
+function escapeArray(
+  arr: unknown[],
+): RawString | VNode | TemplateNode | Promise<RawString | VNode> {
+  let out = "";
+  for (let i = 0; i < arr.length; i++) {
+    const value = arr[i];
+    if (typeof value === "string") {
+      out += escapeContent(value);
+      continue;
     }
+    if (isRawString(value)) {
+      out += value.value;
+      continue;
+    }
+    if (value === null || value === undefined || typeof value === "boolean") continue;
+    if (typeof value === "number" || typeof value === "bigint") {
+      out += value;
+      continue;
+    }
+    if (Array.isArray(value)) {
+      const nested = escapeArray(value);
+      if (!isRawString(nested)) return jsxEscapeDeferred(arr);
+      out += nested.value;
+      continue;
+    }
+    return jsxEscapeDeferred(arr);
   }
-  return false;
+  return new RawString(out);
 }
 
 /** Escape a compiler hole without starting a component before its Provider. */
@@ -153,62 +181,6 @@ export function jsxEscapeDeferred(
       ? rendered.then((text) => new RawString(text))
       : new RawString(rendered);
   });
-}
-
-// Single pass, like `renderChildrenAsync`: a three-pass form is several times
-// slower on the all-synchronous case.
-function escapeArray(arr: unknown[]): RawString | Promise<RawString> {
-  let out = "";
-  for (let i = 0; i < arr.length; i++) {
-    const value = arr[i];
-    if (typeof value === "string") {
-      out += escapeContent(value);
-      continue;
-    }
-    if (isRawString(value)) {
-      out += value.value;
-      continue;
-    }
-    if (value === null || (typeof value !== "object" && typeof value !== "function")) {
-      out += valueToText(value);
-      continue;
-    }
-    const part = jsxEscape(value);
-    if (part instanceof Promise) {
-      return escapeArrayFrom(out, part.then(renderEscaped), arr, i + 1);
-    }
-    if (isVNode(part) || isTemplateNode(part)) {
-      const rendered = renderNode(part, NS_HTML);
-      if (rendered instanceof Promise) {
-        return escapeArrayFrom(out, rendered, arr, i + 1);
-      }
-      out += rendered;
-      continue;
-    }
-    out += part.value;
-  }
-  return new RawString(out);
-}
-
-/**
- * Finish an array whose `from - 1`-th element suspended.
- *
- * `pending` must resolve to **final text**: unrendered values would be escaped
- * over finished markup, turning an async component in an array into
- * `&lt;i&gt;two&lt;/i&gt;` on the precompile path only.
- * `{items.map(() => <AsyncComp/>)}` is this shape.
- */
-async function escapeArrayFrom(
-  prefix: string,
-  pending: Promise<string>,
-  arr: unknown[],
-  from: number,
-): Promise<RawString> {
-  // Same rule as `renderChildrenFrom`: concurrent through the bounded window.
-  const texts = await settleCapped(arr.length - from + 1, (index) =>
-    index === 0 ? pending : renderValue(arr[from + index - 1]),
-  );
-  return new RawString(prefix + texts.join(""));
 }
 
 /**
@@ -293,11 +265,12 @@ function renderTemplate(templates: ArrayLike<string>, values: unknown[]): RawStr
     const v = values[i];
     // Primitive holes need no iterable or deferred-value classification.
     if (typeof v === "string") {
-      out = appendHole(out, escapeContent(v));
+      const text = escapeContent(v);
+      out = text === "" ? appendHole(out, "") : out + text;
     } else if (typeof v === "number" || typeof v === "bigint") {
       out += v;
     } else if (isRawString(v)) {
-      out = appendHole(out, v.value);
+      out = v.value === "" ? appendHole(out, "") : out + v.value;
     } else if (v === null || v === undefined || typeof v === "boolean") {
       out = appendHole(out, "");
     } else if (isDeferredValue(v)) {
@@ -308,9 +281,10 @@ function renderTemplate(templates: ArrayLike<string>, values: unknown[]): RawStr
       const text = renderElementAttr(v, templates, values, i);
       if (typeof text !== "string")
         return new TemplateNode((ns = NS_HTML) => resumeAfter(out, text, values, i, templates, ns));
-      out = appendHole(out, text);
+      out = text === "" ? appendHole(out, "") : out + text;
     } else {
-      out = appendHole(out, valueToText(v));
+      const text = valueToText(v);
+      out = text === "" ? appendHole(out, "") : out + text;
     }
     out += templates[i + 1] ?? "";
   }
@@ -388,15 +362,10 @@ function resumeAfter(
  * `VNode` is where they would diverge, and this public export lets a caller build one.
  */
 function isDeferredValue(v: unknown): boolean {
-  return (
-    isTemplateNode(v) ||
-    v instanceof Promise ||
-    isVNode(v) ||
-    Array.isArray(v) ||
-    isIterable(v) ||
-    isAsyncIterable(v) ||
-    (v !== null && (typeof v === "object" || typeof v === "function"))
-  );
+  // Every shape the synchronous path cannot finish is an object or a
+  // function, and every object or function is deferred to `renderValue`:
+  // the iterable protocol tests cannot change the answer.
+  return v !== null && (typeof v === "object" || typeof v === "function");
 }
 
 function renderTemplateAsync(
@@ -447,11 +416,6 @@ function renderValue(v: unknown, ns: Namespace = NS_HTML): string | Promise<stri
   if (isVNode(v)) return renderNode(v, ns);
   if (Array.isArray(v) || isIterable(v) || isAsyncIterable(v)) return renderNode(v, ns);
   return valueToText(v);
-}
-
-/** The two shapes `jsxEscape` can settle to, reduced to final text. */
-function renderEscaped(v: RawString | VNode | TemplateNode): string | Promise<string> {
-  return isRawString(v) ? v.value : renderNode(v, NS_HTML);
 }
 
 export { jsx, jsxs, Fragment };

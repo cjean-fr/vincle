@@ -66,14 +66,8 @@ const AUDITED: RawSite[] = [
     scope: "escapeArray",
     kind: "new",
     count: 1,
-    origin: "Concatenation of `RawString` values and `valueToText` leaves.",
-  },
-  {
-    file: "src/jsx-runtime.ts",
-    scope: "escapeArrayFrom",
-    kind: "new",
-    count: 1,
-    origin: "Concatenation of `renderValue` parts: the async tail of `escapeArray`.",
+    origin:
+      "Concatenation of `escapeContent` text, numbers, `RawString` values and nested arrays of the same; anything else defers.",
   },
   {
     file: "src/jsx-runtime.ts",
