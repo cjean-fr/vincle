@@ -1,6 +1,6 @@
 {
   "name": "@vincle/flow",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "HTML document orchestration layer for @vincle/core",
   "keywords": [
     "deferred",
@@ -85,7 +85,7 @@
     "typescript": "catalog:"
   },
   "peerDependencies": {
-    "@vincle/core": "^0.10.0"
+    "@vincle/core": ">=0.10.0 <1.0.0"
   },
   "engines": {
     "node": ">=22.0.0"

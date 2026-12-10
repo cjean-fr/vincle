@@ -97,12 +97,23 @@ export const fonts = [
 ];
 ```
 
+## Format
+
+Cards are PNG by default. Export `format` for a lighter lossy WebP; the files
+become `og.webp` and `og-<name>.webp`, and `meta.image` follows. `quality` is an
+integer from 1 to 100 and defaults to 90. Not every link-preview crawler reads
+WebP, so keep PNG when the preview must work everywhere.
+
+```tsx title="src/pages/_og-image.tsx"
+export const format = { type: "webp", quality: 90 };
+```
+
 ## What the build guarantees
 
 - **One pass.** Cards render in the same build as the pages; no second step.
 - **Cached.** A card re-renders only when its generated markup changes; the
   content-addressed cache lives in `node_modules/.cache/vincle-og-images`.
-- **Fail loud.** A missing default export, a bad size, an unreadable font or
+- **Fail loud.** A missing default export, a bad size or format, an unreadable font or
   raw HTML in the tree fails the build as `OG_IMAGE_FAILED` with the fix.
 - **No surprises in the tree.** Cards render to an image: components, async
   components and fragments are fine; `dangerouslySetInnerHTML` and template

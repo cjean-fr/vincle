@@ -45,7 +45,34 @@ test("ogImagePath maps routes to stable card paths", () => {
   expect(ogImagePath("/guide")).toBe("guide/og.png");
   expect(ogImagePath("/guide/")).toBe("guide/og.png");
   expect(ogImagePath("/guide", "card")).toBe("guide/og-card.png");
+  expect(ogImagePath("/guide", undefined, "webp")).toBe("guide/og.webp");
+  expect(ogImagePath("/", "card", "webp")).toBe("og-card.webp");
 });
+
+test("a webp format writes og.webp and points meta.image at it", () =>
+  fixture(async (root, put) => {
+    await put("_layout.tsx", LAYOUT);
+    await put("_og-image.tsx", `export const format = { type: "webp", quality: 80 }\n${CARD}`);
+    await put("index.tsx", "export default () => <main>Home</main>");
+    await build({ root, assets: false });
+    const bytes = new Uint8Array(await readFile(path.join(root, "dist", "og.webp")));
+    expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe("RIFF");
+    expect(String.fromCharCode(...bytes.subarray(8, 12))).toBe("WEBP");
+    const missing = await readFile(path.join(root, "dist", "og.png")).catch(() => undefined);
+    expect(missing).toBeUndefined();
+    expect(await readFile(path.join(root, "dist", "index.html"), "utf8")).toContain(
+      'content="/og.webp"',
+    );
+  }));
+
+test("an invalid card format fails with OG_IMAGE_FAILED", () =>
+  fixture(async (root, put) => {
+    await put("_og-image.tsx", `export const format = { type: "webp", quality: 0 }\n${CARD}`);
+    await put("index.tsx", "export default () => <main>Home</main>");
+    const error = await build({ root, assets: false }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(SsgError);
+    expect((error as SsgError).reason).toBe("OG_IMAGE_FAILED");
+  }));
 
 test("the nearest _og-image module covers the subtree and sets meta.image before render", () =>
   fixture(async (root, put) => {

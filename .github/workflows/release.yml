@@ -139,7 +139,9 @@ jobs:
           ENCODED="${PACKAGE_NAME/\//%2f}"
           URL="https://registry.npmjs.org/-/npm/v1/attestations/$ENCODED@$VERSION"
           PUBLISHED_SHA=""
-          for attempt in $(seq 1 18); do
+          # npm serves the attestation a few minutes after the publish: flow
+          # 0.13.1 was still missing after 3 minutes. Wait up to 10 minutes.
+          for attempt in $(seq 1 60); do
             PUBLISHED_SHA="$(curl -fsSL "$URL" | jq -r '
               .attestations[]
               | select(.predicateType == "https://slsa.dev/provenance/v1")

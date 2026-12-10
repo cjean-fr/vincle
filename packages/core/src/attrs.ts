@@ -310,6 +310,8 @@ export interface AttrMeta {
   /** Resolved HTML name (`className` → `class`). */
   readonly name: string;
   readonly valid: boolean;
+  /** ` name="`: the opening of a string attribute written after a space, built once. */
+  readonly spaced: string;
   readonly isUrlAttribute: boolean;
   /**
    * Whether the value's judge depends on the element it sits on: an
@@ -348,6 +350,7 @@ export function attrMeta(key: string): AttrMeta {
     meta = {
       name,
       valid: isValidAttrName(name),
+      spaced: ` ${name}="`,
       isUrlAttribute: URL_ATTRIBUTES.has(name),
       // `attributename` too: the parser adjusts it to `attributeName` in SVG.
       elementBound: ANIMATED_URL_ATTRIBUTES.has(name) || name.toLowerCase() === "attributename",
@@ -437,6 +440,7 @@ function attrFragment(
   if (type === "string") {
     let str = value as string;
     if (url !== NOT_URL && !isAllowedUrl(str, url)) str = "#blocked";
+    if (prefix === " ") return meta.spaced + escapeAttr(str) + '"';
     return `${prefix}${attrName}="${escapeAttr(str)}"`;
   }
 
