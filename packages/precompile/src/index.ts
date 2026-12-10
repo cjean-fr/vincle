@@ -13,10 +13,11 @@ import type {
 
 import { assertRuntimeSource } from "./config.js";
 import { RUNTIME_SOURCE } from "./core/index.js";
-import { collectNode } from "./emit.js";
+import { analyzeComponentPlans, collectNode, componentPlanDeclarations } from "./emit.js";
 import { detectJsxImportSource, normalizeJsxSource } from "./jsx-source.js";
 import { normalizeRuntimeHelpers } from "./runtime-helpers.js";
 import { injectRuntimeImport } from "./runtime-import.js";
+import { positionalPlanDeclarations } from "./template-builder.js";
 
 export type { PluginConfig, RenderAttr, RenderEscape, TransformResult } from "./types.js";
 
@@ -27,6 +28,11 @@ export default function precompileTransform(
   renderAttr?: RenderAttr,
   renderEscape?: RenderEscape,
   jsxStatic?: boolean,
+  jsxPlan?: boolean,
+  jsxMap?: boolean,
+  jsxPlanComponent?: boolean,
+  jsxRawText?: boolean,
+  jsxPlanFn?: boolean,
 ): TransformResult | null {
   assertRuntimeSource(config);
   const rtSource = config?.runtimeSource ?? RUNTIME_SOURCE;
@@ -55,7 +61,18 @@ export default function precompileTransform(
   }
 
   const program = result.program as Program;
-  const helpers = normalizeRuntimeHelpers(renderAttr, renderEscape, jsxStatic);
+  const helpers = normalizeRuntimeHelpers(
+    renderAttr,
+    renderEscape,
+    jsxStatic,
+    jsxPlan,
+    jsxMap,
+    jsxPlanComponent,
+    jsxRawText,
+    jsxPlanFn,
+  );
+  let planPrefix = "vinclePlan";
+  while (code.includes(planPrefix)) planPrefix += "_";
   const ctx: TransformContext = {
     source: code,
     used: new Set<string>(),
@@ -63,7 +80,11 @@ export default function precompileTransform(
     // The two are one decision: no attribute serializer means no way to improve
     // on Deno's output, so Deno's output is what gets emitted.
     compatibility: helpers === null,
+    plans: [],
+    componentPlans: new Map(),
+    planPrefix,
   };
+  analyzeComponentPlans(program.body as unknown as AnyNode[], ctx);
   const replacements: Replacement[] = [];
 
   for (const stmt of program.body) {
@@ -72,11 +93,39 @@ export default function precompileTransform(
 
   if (replacements.length === 0) return null;
 
+  // Component plan bodies transform here, before the import and plan
+  // constants are written: they register their own plans and helpers.
+  const componentDeclarations = componentPlanDeclarations(ctx);
+
   const s = new MagicString(code);
   for (const r of replacements) s.overwrite(r.start, r.end, r.text);
   // Inject the import through the same MagicString, BEFORE generateMap,
   // a post-hoc string splice would shift every line below it out of the map.
   injectRuntimeImport(s, program, code, rtSource, [...ctx.used]);
+
+  // A plan registered for a nested template loses its call site when the
+  // enclosing template is planned whole; only plans the output calls are declared.
+  const emitted = replacements.map((r) => r.text).concat(componentDeclarations);
+  const livePlans = ctx.plans.filter((plan) => {
+    const name = new RegExp(`(?<![\\w$])${plan.name}(?![\\w$])`);
+    return emitted.some((text) => name.test(text));
+  });
+  if (livePlans.length > 0 || componentDeclarations.length > 0) {
+    const declarations =
+      livePlans
+        .flatMap((plan) =>
+          plan.positional
+            ? positionalPlanDeclarations(plan)
+            : [
+                `const ${plan.name} = jsxPlanDef(${JSON.stringify(plan.parts)}, ${JSON.stringify(plan.kinds)}, ${JSON.stringify(plan.attrs)}${plan.spreadTag === null ? "" : `, ${JSON.stringify(plan.spreadTag)}`});`,
+              ],
+        )
+        .concat(componentDeclarations)
+        .join("\n") + "\n";
+    const anchor = program.body.find((stmt) => stmt.type !== "ImportDeclaration");
+    if (anchor) s.appendLeft(anchor.start, declarations);
+    else s.prepend(declarations);
+  }
 
   if (!s.hasChanged()) return null;
   return {

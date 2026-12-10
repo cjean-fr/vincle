@@ -5,6 +5,19 @@ const { jsxAttr, jsxEscape } = precompileRuntime;
 // The same contract the build adapters apply: `jsxStatic` is additive, so its
 // presence is detected, not assumed. A runtime that has it gets the fold.
 const hasJsxStatic = typeof precompileRuntime.jsxStatic === "function";
+const hasJsxPlan = typeof precompileRuntime.jsxPlanDef === "function";
+const hasJsxMap = typeof precompileRuntime.jsxMap === "function";
+const hasJsxPlanComponent = typeof precompileRuntime.jsxPlanComponent === "function";
+const hasJsxRawText = typeof precompileRuntime.jsxRawText === "function";
+const hasJsxPlanFn =
+  typeof precompileRuntime.jsxPlanDescriptor === "function" &&
+  typeof precompileRuntime.jsxPlanAttrMeta === "function" &&
+  typeof precompileRuntime.jsxPlanAttrText === "function" &&
+  typeof precompileRuntime.jsxPlanText === "function" &&
+  typeof precompileRuntime.jsxPlanEscape === "function" &&
+  typeof precompileRuntime.jsxPlanDsih === "function" &&
+  typeof precompileRuntime.jsxPlanRaw === "function" &&
+  typeof precompileRuntime.jsxPlanDefer === "function";
 /**
  * Generate `realworld/shared.precompiled.mjs` from `realworld/shared.tsx` with
  * the real `@vincle/precompile` transform (vincle-dialect serializers, so the
@@ -38,6 +51,11 @@ const result = precompileTransform(
   jsxAttr,
   jsxEscape,
   hasJsxStatic,
+  hasJsxPlan,
+  hasJsxMap,
+  hasJsxPlanComponent,
+  hasJsxRawText,
+  hasJsxPlanFn,
 );
 if (!result) throw new Error("precompileTransform returned null - no JSX found?");
 

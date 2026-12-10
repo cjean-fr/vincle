@@ -106,6 +106,11 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
    * calls instead of becoming an import the runtime does not have.
    */
   let jsxStatic = false;
+  let jsxPlan = false;
+  let jsxMap = false;
+  let jsxPlanComponent = false;
+  let jsxRawText = false;
+  let jsxPlanFn = false;
 
   /**
    * Cache of per-file runtimes loaded on demand when a file's pragma names a
@@ -118,6 +123,11 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
       renderAttr: RenderAttr | null;
       renderEscape: RenderEscape | null;
       jsxStatic: boolean;
+      jsxPlan: boolean;
+      jsxMap: boolean;
+      jsxPlanComponent: boolean;
+      jsxRawText: boolean;
+      jsxPlanFn: boolean;
     } | null
   >();
 
@@ -256,6 +266,11 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
       renderAttr = helpers?.jsxAttr ?? null;
       renderEscape = helpers?.jsxEscape ?? null;
       jsxStatic = helpers?.jsxStatic ?? false;
+      jsxPlan = helpers?.jsxPlan ?? false;
+      jsxMap = helpers?.jsxMap ?? false;
+      jsxPlanComponent = helpers?.jsxPlanComponent ?? false;
+      jsxRawText = helpers?.jsxRawText ?? false;
+      jsxPlanFn = helpers?.jsxPlanFn ?? false;
     },
 
     async transform(code: string, id: string) {
@@ -273,6 +288,11 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
       let renderAttrForFile: RenderAttr | null = renderAttr;
       let renderEscapeForFile: RenderEscape | null = renderEscape;
       let jsxStaticForFile: boolean = jsxStatic;
+      let jsxPlanForFile: boolean = jsxPlan;
+      let jsxMapForFile: boolean = jsxMap;
+      let jsxPlanComponentForFile: boolean = jsxPlanComponent;
+      let jsxRawTextForFile: boolean = jsxRawText;
+      let jsxPlanFnForFile: boolean = jsxPlanFn;
 
       const declared = detectJsxImportSource(code);
       if (declared !== null) {
@@ -287,6 +307,11 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
               renderAttr: RenderAttr | null;
               renderEscape: RenderEscape | null;
               jsxStatic: boolean;
+              jsxPlan: boolean;
+              jsxMap: boolean;
+              jsxPlanComponent: boolean;
+              jsxRawText: boolean;
+              jsxPlanFn: boolean;
             } | null = null;
             try {
               const mod = (await import(/* @vite-ignore */ runtimePath)) as Record<string, unknown>;
@@ -301,6 +326,11 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
                   renderAttr: helpers?.jsxAttr ?? null,
                   renderEscape: helpers?.jsxEscape ?? null,
                   jsxStatic: helpers?.jsxStatic ?? false,
+                  jsxPlan: helpers?.jsxPlan ?? false,
+                  jsxMap: helpers?.jsxMap ?? false,
+                  jsxPlanComponent: helpers?.jsxPlanComponent ?? false,
+                  jsxRawText: helpers?.jsxRawText ?? false,
+                  jsxPlanFn: helpers?.jsxPlanFn ?? false,
                 };
               }
             } catch {
@@ -318,6 +348,11 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
           renderAttrForFile = cached.renderAttr;
           renderEscapeForFile = cached.renderEscape;
           jsxStaticForFile = cached.jsxStatic;
+          jsxPlanForFile = cached.jsxPlan;
+          jsxMapForFile = cached.jsxMap;
+          jsxPlanComponentForFile = cached.jsxPlanComponent;
+          jsxRawTextForFile = cached.jsxRawText;
+          jsxPlanFnForFile = cached.jsxPlanFn;
         }
       }
 
@@ -328,6 +363,11 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
         renderAttrForFile ?? undefined,
         renderEscapeForFile ?? undefined,
         jsxStaticForFile,
+        jsxPlanForFile,
+        jsxMapForFile,
+        jsxPlanComponentForFile,
+        jsxRawTextForFile,
+        jsxPlanFnForFile,
       );
 
       // The transform returns null for a `.tsx` that carries only a less-than

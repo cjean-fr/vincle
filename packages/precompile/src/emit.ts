@@ -14,12 +14,12 @@ import type { AnyNode, Replacement, TransformContext } from "./types.js";
 
 import {
   animationNeedsRuntime,
+  isAnimationTag,
   collapseJsxWhitespace,
   decodeJsxEntities,
   escapeAttr,
   escapeContent,
   escapeRawTagContent,
-  hasSpreadOrInnerHTML,
   isLowercaseTag,
   isRawtextTag,
   isVoidElement,
@@ -130,13 +130,31 @@ function isEligibleElement(node: JSXElement, ctx: TransformContext, foreign: boo
       ? { kind: "spread" as const }
       : { kind: "attribute" as const, name: attrName(a) },
   );
-  if (hasSpreadOrInnerHTML(briefs)) return false;
+  const hasSpread = briefs.some((b) => b.kind === "spread");
+  const hasDsih = briefs.some(
+    (b) => b.kind === "attribute" && b.name === "dangerouslySetInnerHTML",
+  );
+  if (hasSpread) {
+    // A spread plan lets `buildAttrs` judge the merged bag; children would
+    // make a spread `dangerouslySetInnerHTML` conflict with them, which the
+    // runtime call answers, so those stay declined. Void elements too: a
+    // spread dsih there is the runtime's refusal to make.
+    if (!planEnabled(ctx) || isVoidElement(tag) || node.children.some(hasRenderableContent)) {
+      return false;
+    }
+  } else if (hasDsih) {
+    // A void element refuses `__html` as it refuses children: the runtime's
+    // refusal to make, so the element stays a call.
+    if (!planEnabled(ctx) || isVoidElement(tag) || node.children.some(hasRenderableContent)) {
+      return false;
+    }
+  }
   // An animation writing a value (`<animate attributeName="href" values="…">`):
   // the answer needs the tag and two attributes, and a static attribute run
   // through `jsxAttr` at build time carries one attribute and no tag. Declined,
   // so the runtime judges it at render as it would unprecompiled. Compatibility mode emits Deno's shape instead, which
   // `jsxTemplate` judges from the template itself.
-  if (!ctx.compatibility && animationNeedsRuntime(tag, briefs)) return false;
+  if (!ctx.compatibility && animationNeedsRuntime(tag, briefs) && !planEnabled(ctx)) return false;
   // Two element shapes the transform declines rather than answer for. Both are
   // handed to jsx directly: the same treatment a component gets, so the
   // runtime that the app compiles against decides, with its own rules.
@@ -157,7 +175,12 @@ function isEligibleElement(node: JSXElement, ctx: TransformContext, foreign: boo
   // or JS comes out with entities in it. Preact escapes it on its dynamic path
   // too, so nothing diverges *there*; here it does, and that is the price of
   // being the reference.
-  if (!ctx.compatibility && isRawtextTag(tag) && node.children.some((c) => c.type !== "JSXText")) {
+  if (
+    !ctx.compatibility &&
+    !rawTextPlanEnabled(ctx) &&
+    isRawtextTag(tag) &&
+    node.children.some((c) => c.type !== "JSXText")
+  ) {
     return false;
   }
   // - **A script or style with text, whose namespace this tree does not settle.** Its text
@@ -171,6 +194,7 @@ function isEligibleElement(node: JSXElement, ctx: TransformContext, foreign: boo
   // in the same tree it is escaped like any text, in both modes.
   if (
     !ctx.compatibility &&
+    !rawTextPlanEnabled(ctx) &&
     isRawtextTag(tag) &&
     !foreign &&
     node.children.every((c) => c.type === "JSXText") &&
@@ -215,6 +239,8 @@ function emitElementExpression(node: JSXElement, ctx: TransformContext): string 
 
 /** Deno's fallback contract: jsx(tag, props, explicitKey). Shared by both dialects. */
 function transformCall(node: JSXElement, ctx: TransformContext): string {
+  const planned = planComponentCall(node, ctx);
+  if (planned !== null) return planned;
   const name = node.openingElement.name;
   const component =
     name.type === "JSXMemberExpression" ||
@@ -373,6 +399,7 @@ function transformElement(node: JSXElement, ctx: TransformContext): string {
       ctx.compatibility,
       foreignAfter(tag, false),
     );
+    if (rawtextTagOf(tag, false, ctx)) out.endRawText(ctx);
     out.static(`</${tag}>`);
   }
 
@@ -404,6 +431,43 @@ function emitOpening(
 ): void {
   out.static(`<${tag}`);
 
+  const spreadPlan = planEnabled(ctx) && attrs.some((a) => a.type === "JSXSpreadAttribute");
+  if (spreadPlan) {
+    out.setSpreadTag(tag);
+    for (const attr of attrs) {
+      if (attr.type === "JSXSpreadAttribute") {
+        out.hole(processExpressionForJsx(attr.argument, ctx), false, "s");
+        continue;
+      }
+      const rawName = attrName(attr);
+      const init = attr.value;
+      if (init === null) out.hole("true", false, "a", rawName);
+      else if (init.type === "Literal") {
+        out.hole(JSON.stringify(decodeJsxEntities(init.value)), false, "a", rawName);
+      } else if (init.type === "JSXExpressionContainer") {
+        if (init.expression.type !== "JSXEmptyExpression") {
+          out.hole(processExpressionForJsx(init.expression, ctx), false, "a", rawName);
+        }
+      } else {
+        out.hole(processExpressionForJsx(init as unknown as Expression, ctx), false, "a", rawName);
+      }
+    }
+    out.static(closingBracket);
+    return;
+  }
+
+  // An animation with a target writes its values onto that target: the four
+  // write attributes are URL lists whenever a target attribute is present,
+  // whatever its value — the same rule `animationWritesUrls` applies.
+  const resolvedLower = (attr: JSXAttribute): string => remapAttrName(attrName(attr)).toLowerCase();
+  const animWrites =
+    planEnabled(ctx) &&
+    isAnimationTag(tag) &&
+    attrs.some((a) => a.type === "JSXAttribute" && resolvedLower(a) === "attributename") &&
+    attrs.some(
+      (a) => a.type === "JSXAttribute" && ["values", "to", "from", "by"].includes(resolvedLower(a)),
+    );
+
   const written = new Set<string>();
   for (const attr of attrs) {
     if (attr.type === "JSXAttribute") written.add(attrName(attr));
@@ -420,7 +484,9 @@ function emitOpening(
       const name = attrName(attr);
       const html = remapAttrName(name);
       if (html !== name && written.has(html)) continue;
-      emitAttribute(attr, out, ctx);
+      const planKind =
+        animWrites && ["values", "to", "from", "by"].includes(resolvedLower(attr)) ? "u" : "a";
+      emitAttribute(attr, out, ctx, planKind);
     } else {
       throw vincleError(
         "[vincle/precompile] internal invariant broken: a spread attribute reached emitOpening: " +
@@ -434,16 +500,406 @@ function emitOpening(
   out.static(closingBracket);
 }
 
-function emitAttribute(attr: JSXAttribute, out: TemplateBuilder, ctx: TransformContext): void {
+/** Descriptor plans are a Vincle-dialect emission, detected at build time. */
+function planEnabled(ctx: TransformContext): boolean {
+  return !ctx.compatibility && ctx.helpers?.jsxPlan === true;
+}
+
+function rawTextPlanEnabled(ctx: TransformContext): boolean {
+  return planEnabled(ctx) && ctx.helpers?.jsxRawText === true;
+}
+
+function mapEnabled(ctx: TransformContext): boolean {
+  return !ctx.compatibility && ctx.helpers?.jsxMap === true;
+}
+
+function componentPlanEnabled(ctx: TransformContext): boolean {
+  return planEnabled(ctx) && ctx.helpers?.jsxPlanComponent === true;
+}
+
+/**
+ * Collect module-level components that can be compiled to positional plan
+ * functions: destructured props with simple bindings, and a body that is a
+ * single JSX return. Everything else keeps the `jsx()` call, where the
+ * component receives its props object exactly as written.
+ */
+export function analyzeComponentPlans(body: AnyNode[], ctx: TransformContext): void {
+  if (!componentPlanEnabled(ctx)) return;
+  const consider = (name: string, fn: AnyNode): void => {
+    if (!/^[A-Z]/.test(name) || ctx.componentPlans.has(name)) return;
+    const params = fn["params"] as AnyNode[] | undefined;
+    if (!params || params.length > 1) return;
+    const props: { key: string; paramText: string }[] = [];
+    if (params.length === 1) {
+      const param = params[0] as AnyNode;
+      if (param.type !== "ObjectPattern") return;
+      const properties = param["properties"] as AnyNode[] | undefined;
+      if (!properties) return;
+      const seen = new Set<string>();
+      for (const property of properties) {
+        if (property.type !== "Property" || property["computed"] === true) return;
+        const keyNode = property["key"] as AnyNode;
+        const key =
+          keyNode.type === "Identifier"
+            ? (keyNode["name"] as string)
+            : keyNode.type === "Literal"
+              ? String(keyNode["value"])
+              : null;
+        if (key === null || seen.has(key)) return;
+        seen.add(key);
+        const value = property["value"] as AnyNode;
+        if (value.type === "Identifier") {
+          props.push({ key, paramText: value["name"] as string });
+        } else if (
+          value.type === "AssignmentPattern" &&
+          (value["left"] as AnyNode).type === "Identifier" &&
+          !hasJsx(value)
+        ) {
+          props.push({ key, paramText: ctx.source.slice(value.start, value.end) });
+        } else {
+          return;
+        }
+      }
+    }
+    const fnBody = fn["body"] as AnyNode | undefined;
+    if (!fnBody) return;
+    let returned: AnyNode | undefined;
+    if (fnBody.type === "JSXElement" || fnBody.type === "JSXFragment") {
+      returned = fnBody;
+    } else if (fnBody.type === "BlockStatement") {
+      const statements = fnBody["body"] as AnyNode[] | undefined;
+      if (statements?.length === 1 && statements[0]?.type === "ReturnStatement") {
+        const argument = statements[0]["argument"] as AnyNode | undefined;
+        if (argument?.type === "JSXElement" || argument?.type === "JSXFragment") {
+          returned = argument;
+        }
+      }
+    }
+    if (!returned) return;
+    const bodyText =
+      returned.type === "JSXFragment"
+        ? transformFragment(returned as unknown as JSXFragment, ctx)
+        : emitElementExpression(returned as unknown as JSXElement, ctx);
+    let staticText: string | undefined;
+    if (bodyText.startsWith("jsxStatic`") && bodyText.endsWith("`")) {
+      staticText = bodyText
+        .slice("jsxStatic`".length, -1)
+        .replace(/\\\$\{/g, "${")
+        .replace(/\\`/g, "`")
+        .replace(/\\\\/g, "\\");
+    }
+    ctx.componentPlans.set(name, {
+      name,
+      planName: `${ctx.planPrefix}C${ctx.componentPlans.size}`,
+      props,
+      body: returned,
+      isAsync: fn["async"] === true,
+      staticText,
+    });
+  };
+
+  for (const stmt of body) {
+    const node =
+      stmt.type === "ExportNamedDeclaration" || stmt.type === "ExportDefaultDeclaration"
+        ? (stmt["declaration"] as AnyNode | undefined)
+        : stmt;
+    if (!node) continue;
+    if (node.type === "FunctionDeclaration") {
+      const id = node["id"] as AnyNode | undefined;
+      if (id?.type === "Identifier") consider(id["name"] as string, node);
+    } else if (node.type === "VariableDeclaration") {
+      const declarations = node["declarations"] as AnyNode[] | undefined;
+      for (const declaration of declarations ?? []) {
+        const id = declaration["id"] as AnyNode | undefined;
+        const init = declaration["init"] as AnyNode | undefined;
+        if (
+          id?.type === "Identifier" &&
+          (init?.type === "ArrowFunctionExpression" || init?.type === "FunctionExpression")
+        ) {
+          consider(id["name"] as string, init);
+        }
+      }
+    }
+  }
+}
+
+/** The plan function declarations for the analyzed components. */
+export function componentPlanDeclarations(ctx: TransformContext): string[] {
+  if (!componentPlanEnabled(ctx)) return [];
+  return [...ctx.componentPlans.values()].map((record) => {
+    const params = record.props.map((prop) => prop.paramText).join(", ");
+    const body = processExpressionForJsx(record.body as unknown as Expression, ctx);
+    return `${record.isAsync ? "async " : ""}function ${record.planName}(${params}) { return ${body}; }`;
+  });
+}
+
+/** The value text of one attribute in a `jsx()` call, or null to skip it. */
+function attrCallValue(attr: JSXAttribute, ctx: TransformContext): string | null {
+  const init = attr.value;
+  if (init === null) return "true";
+  if (init.type === "Literal") {
+    const decoded = decodeJsxEntities(init.value);
+    return JSON.stringify(
+      decoded
+        .replace(/\r?\n$/, "")
+        .split(/\r?\n/)
+        .map((line) => line.trimStart())
+        .join(" "),
+    );
+  }
+  if (init.type === "JSXExpressionContainer") {
+    if (init.expression.type === "JSXEmptyExpression") return null;
+    return processExpressionForJsx(init.expression, ctx);
+  }
+  return processExpressionForJsx(init as unknown as Expression, ctx);
+}
+
+/**
+ * A usage of a plan-compiled local component, or null to keep `jsx()`.
+ * Usages stay on the call path when a prop is spread, unknown to the
+ * destructuring, or written out of destructured order: the plan call
+ * evaluates its arguments positionally, and reordering side-effectful prop
+ * expressions would change the program.
+ */
+function planComponentCall(node: JSXElement, ctx: TransformContext): string | null {
+  if (!componentPlanEnabled(ctx)) return null;
+  const name = node.openingElement.name;
+  if (name.type !== "JSXIdentifier") return null;
+  const record = ctx.componentPlans.get(name.name);
+  if (!record) return null;
+  if (record.staticText !== undefined) {
+    const staticUsage =
+      node.openingElement.attributes.every(
+        (attr) =>
+          attr.type === "JSXAttribute" &&
+          (attr.value === null ||
+            attr.value.type === "Literal" ||
+            (attr.value.type === "JSXExpressionContainer" &&
+              (attr.value.expression.type === "JSXEmptyExpression" ||
+                literalAttrValue(attr.value.expression) !== undefined))),
+      ) &&
+      (() => {
+        const children = callChildren(node.children, ctx);
+        return (
+          children === undefined || children.startsWith('"') || children.startsWith("jsxStatic`")
+        );
+      })();
+    if (staticUsage) {
+      const out = new TemplateBuilder();
+      out.static(record.staticText);
+      return out.build(ctx);
+    }
+  }
+  const propIndex = new Map(record.props.map((prop, index) => [prop.key, index]));
+  const args: string[] = record.props.map(() => "undefined");
+  let lastIndex = -1;
+  let keyExpr: string | undefined;
+  for (const attr of node.openingElement.attributes) {
+    if (attr.type === "JSXSpreadAttribute") return null;
+    const rawName = attrName(attr);
+    const value = attrCallValue(attr, ctx);
+    if (value === null) continue;
+    if (rawName === "key" && attr.value !== null) {
+      keyExpr = value;
+      continue;
+    }
+    const index = propIndex.get(rawName);
+    if (index === undefined || index < lastIndex) return null;
+    lastIndex = index;
+    args[index] = `(${value})`;
+  }
+  const children = callChildren(node.children, ctx);
+  if (children !== undefined) {
+    const index = propIndex.get("children");
+    if (index === undefined || index !== record.props.length - 1) return null;
+    args[index] = `(${children})`;
+  }
+  if (keyExpr !== undefined) args.push(`(${keyExpr})`);
+  ctx.used.add("jsxPlanComponent");
+  return `jsxPlanComponent(${record.planName}, ${JSON.stringify(record.name)}, [${args.join(", ")}])`;
+}
+
+/**
+ * The `.map()` shape worth fusing: one callback whose body is JSX (an
+ * expression body, or a block returning JSX once). Anything else keeps the
+ * ordinary array rendering, where the callback's own control flow stays
+ * exactly as written.
+ */
+function mapFusion(inner: Expression): { source: Expression; callback: Expression } | null {
+  const call = inner as unknown as AnyNode;
+  if (call.type !== "CallExpression") return null;
+  const callee = call["callee"] as AnyNode | undefined;
+  if (!callee || callee.type !== "MemberExpression" || callee["computed"] === true) return null;
+  const property = callee["property"] as AnyNode | undefined;
+  if (!property || property.type !== "Identifier" || property["name"] !== "map") return null;
+  const args = call["arguments"] as AnyNode[] | undefined;
+  if (!args || args.length !== 1) return null;
+  const callback = args[0] as AnyNode;
+  if (callback.type !== "ArrowFunctionExpression" && callback.type !== "FunctionExpression") {
+    return null;
+  }
+  const body = callback["body"] as AnyNode | undefined;
+  if (!body) return null;
+  if (body.type === "JSXElement" || body.type === "JSXFragment") {
+    return {
+      source: callee["object"] as Expression,
+      callback: callback as unknown as Expression,
+    };
+  }
+  if (body.type === "BlockStatement") {
+    const statements = body["body"] as AnyNode[] | undefined;
+    if (statements?.length === 1 && statements[0]?.type === "ReturnStatement") {
+      const returned = statements[0]["argument"] as AnyNode | undefined;
+      if (returned?.type === "JSXElement" || returned?.type === "JSXFragment") {
+        return {
+          source: callee["object"] as Expression,
+          callback: callback as unknown as Expression,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/** The static text of a literal child expression, or null when not literal. */
+function literalText(expr: Expression): string | null {
+  const node = expr as unknown as AnyNode;
+  if (node.type === "Literal") {
+    const value = node["value"];
+    if (typeof value === "string" || typeof value === "number") return String(value);
+    if (value === null || typeof value === "boolean") return "";
+    return null;
+  }
+  if (node.type === "TemplateLiteral") {
+    const expressions = node["expressions"] as AnyNode[] | undefined;
+    const quasis = node["quasis"] as AnyNode[] | undefined;
+    if (expressions?.length === 0 && quasis?.length === 1) {
+      const cooked = (quasis[0]?.["value"] as { cooked?: unknown } | undefined)?.cooked;
+      return typeof cooked === "string" ? cooked : null;
+    }
+    return null;
+  }
+  if (node.type === "UnaryExpression" && (node["operator"] === "-" || node["operator"] === "+")) {
+    const argument = node["argument"] as AnyNode;
+    if (argument.type === "Literal" && typeof argument["value"] === "number") {
+      return String(node["operator"] === "-" ? -argument["value"] : argument["value"]);
+    }
+  }
+  if (node.type === "Identifier" && node["name"] === "undefined") return "";
+  return null;
+}
+
+/** A literal attribute value, or undefined when the expression is not literal. */
+function literalAttrValue(expr: Expression): string | number | boolean | null | undefined {
+  const node = expr as unknown as AnyNode;
+  if (node.type === "Literal") {
+    const value = node["value"];
+    if (
+      typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean" ||
+      value === null
+    ) {
+      return value;
+    }
+    return undefined;
+  }
+  if (node.type === "TemplateLiteral") {
+    const text = literalText(expr);
+    return text === null ? undefined : text;
+  }
+  if (node.type === "UnaryExpression" && (node["operator"] === "-" || node["operator"] === "+")) {
+    const argument = node["argument"] as AnyNode;
+    if (argument.type === "Literal" && typeof argument["value"] === "number") {
+      return node["operator"] === "-" ? -argument["value"] : argument["value"];
+    }
+  }
+  return undefined;
+}
+
+/** One folded class-array item as a string expression, or null to bail. */
+function classItemText(expr: Expression, ctx: TransformContext, out: string[]): boolean {
+  const node = expr as unknown as AnyNode;
+  if (node.type === "ArrayExpression") {
+    const elements = node["elements"] as (AnyNode | null)[] | undefined;
+    if (!elements) return false;
+    for (const element of elements) {
+      if (element === null) continue;
+      if (!classItemText(element as unknown as Expression, ctx, out)) return false;
+    }
+    return true;
+  }
+  const literal = literalText(expr);
+  if (literal !== null) {
+    out.push(JSON.stringify(literal));
+    return true;
+  }
+  if (node.type === "ConditionalExpression") {
+    const consequent = literalText(node["consequent"] as Expression);
+    const alternate = literalText(node["alternate"] as Expression);
+    if (consequent === null || alternate === null) return false;
+    const test = processExpressionForJsx(node["test"] as Expression, ctx);
+    out.push(`(${test}) ? ${JSON.stringify(consequent)} : ${JSON.stringify(alternate)}`);
+    return true;
+  }
+  if (node.type === "LogicalExpression" && node["operator"] === "&&") {
+    const right = literalText(node["right"] as Expression);
+    if (right === null) return false;
+    const left = processExpressionForJsx(node["left"] as Expression, ctx);
+    out.push(`(${left}) ? ${JSON.stringify(right)} : ""`);
+    return true;
+  }
+  return false;
+}
+
+function emitAttribute(
+  attr: JSXAttribute,
+  out: TemplateBuilder,
+  ctx: TransformContext,
+  planKind: "a" | "u" = "a",
+): void {
   const rawName = attrName(attr);
   const init = attr.value;
+
+  if (rawName === "dangerouslySetInnerHTML" && planEnabled(ctx)) {
+    if (init === null) out.hole("true", false, "h");
+    else if (init.type === "Literal")
+      out.hole(JSON.stringify(decodeJsxEntities(init.value)), false, "h");
+    else if (
+      init.type === "JSXExpressionContainer" &&
+      init.expression.type !== "JSXEmptyExpression"
+    ) {
+      out.hole(processExpressionForJsx(init.expression, ctx), false, "h");
+    }
+    return;
+  }
+
+  // An animation's URL-list attribute: even a literal must be judged as a
+  // URL list at render, so it stays a plan hole instead of inlining.
+  if (planKind === "u" && planEnabled(ctx)) {
+    const htmlName = attrNameFor(rawName, ctx);
+    if (init === null) out.hole("true", false, "u", htmlName);
+    else if (init.type === "Literal") {
+      out.hole(JSON.stringify(decodeJsxEntities(init.value)), false, "u", htmlName);
+    } else if (
+      init.type === "JSXExpressionContainer" &&
+      init.expression.type !== "JSXEmptyExpression"
+    ) {
+      out.hole(processExpressionForJsx(init.expression, ctx), false, "u", htmlName);
+    }
+    return;
+  }
 
   // key/ref: routed to the runtime even when static, matching Deno's precompile
   // (verified against 2.9.2): the runtime's own policy (vincle drops both)
   // decides the output, so the transform never duplicates the drop-list.
   if ((rawName === "key" || rawName === "ref") && (init === null || init.type === "Literal")) {
-    ctx.used.add("jsxAttr");
     const valueText = init === null ? "true" : JSON.stringify(decodeJsxEntities(init.value));
+    if (planEnabled(ctx)) {
+      out.hole(valueText, false, "a", rawName);
+      return;
+    }
+    ctx.used.add("jsxAttr");
     out.static(" ");
     out.hole(`jsxAttr(${JSON.stringify(rawName)}, ${valueText})`);
     return;
@@ -470,8 +926,76 @@ function emitAttribute(attr: JSXAttribute, out: TemplateBuilder, ctx: TransformC
   if (init.type === "JSXExpressionContainer") {
     const expr = init.expression;
     if (expr.type !== "JSXEmptyExpression") {
-      const exprText = processExpressionForJsx(expr, ctx);
       const htmlName = attrNameFor(rawName, ctx);
+      if (planEnabled(ctx) && ctx.helpers) {
+        const literal = literalAttrValue(expr);
+        if (literal !== undefined) {
+          const fragment = ctx.helpers.jsxAttr(htmlName, literal as string | true);
+          if (fragment) out.static(` ${fragment}`);
+          return;
+        }
+        const exprNode = expr as unknown as AnyNode;
+        if (exprNode.type === "ConditionalExpression") {
+          const consequent = literalAttrValue(exprNode["consequent"] as Expression);
+          const alternate = literalAttrValue(exprNode["alternate"] as Expression);
+          if (consequent !== undefined && alternate !== undefined) {
+            const fragmentOf = (value: string | number | boolean | null): string => {
+              const fragment = ctx.helpers!.jsxAttr(htmlName, value as string | true);
+              return fragment ? ` ${fragment}` : "";
+            };
+            const test = processExpressionForJsx(exprNode["test"] as Expression, ctx);
+            out.hole(
+              `(${test}) ? ${JSON.stringify(fragmentOf(consequent))} : ${JSON.stringify(fragmentOf(alternate))}`,
+              false,
+              "r",
+            );
+            return;
+          }
+        }
+        if (htmlName === "class" && exprNode.type === "ArrayExpression") {
+          const items: string[] = [];
+          if (classItemText(expr, ctx, items)) {
+            out.hole(`[${items.join(", ")}].filter(Boolean).join(" ")`, false, "a", htmlName);
+            return;
+          }
+        }
+        if (htmlName === "style" && exprNode.type === "ObjectExpression") {
+          const properties = exprNode["properties"] as AnyNode[] | undefined;
+          const record: Record<string, unknown> = {};
+          let staticStyle = properties !== undefined;
+          for (const property of properties ?? []) {
+            if (property.type !== "Property" || property["computed"] === true) {
+              staticStyle = false;
+              break;
+            }
+            const keyNode = property["key"] as AnyNode;
+            const key =
+              keyNode.type === "Identifier"
+                ? (keyNode["name"] as string)
+                : keyNode.type === "Literal"
+                  ? String(keyNode["value"])
+                  : null;
+            const value = literalAttrValue(property["value"] as Expression);
+            if (key === null || value === undefined) {
+              staticStyle = false;
+              break;
+            }
+            record[key] = value;
+          }
+          if (staticStyle) {
+            const fragment = ctx.helpers.jsxAttr("style", record as unknown as string);
+            if (fragment) out.static(` ${fragment}`);
+            return;
+          }
+        }
+      }
+      const exprText = processExpressionForJsx(expr, ctx);
+      if (planEnabled(ctx)) {
+        // No separator in the static text: the plan's attr fragment carries
+        // its own, and an absent attribute leaves nothing to take back.
+        out.hole(exprText, false, planKind, htmlName);
+        return;
+      }
       out.static(" ");
       if (ctx.compatibility && COMPAT_INLINED_BOOLEAN_ATTRS.has(htmlName)) {
         out.hole(`(${exprText}) ? ${JSON.stringify(htmlName)} : ""`);
@@ -610,6 +1134,8 @@ function emitChildren(
   foreign = false,
 ): void {
   const last = children[children.length - 1];
+  const rawPlan = rawtextTag !== undefined && rawTextPlanEnabled(ctx);
+  if (rawPlan) out.beginRawText(rawtextTag);
   for (const child of children) {
     if (child.type === "JSXText") {
       // Mirrors what the dynamic path does at runtime, so precompiled output
@@ -625,9 +1151,11 @@ function emitChildren(
         out.static(collapsed);
       } else if (rawtextTag) {
         // Vincle mode: decode then re-escape with escapeRawTagContent, which
-        // also guards the closing tag: jsxEscape doesn't handle rawtext.
+        // also guards the closing tag: jsxEscape doesn't handle rawtext. A
+        // rawtext plan defers that choice to render time instead.
         const decoded = decodeJsxEntities(collapsed);
-        out.static(escapeRawTagContent(decoded, rawtextTag));
+        if (rawPlan) out.rawTextStatic(decoded);
+        else out.static(escapeRawTagContent(decoded, rawtextTag));
       } else {
         // Non-rawtext: decode, then the runtime's own jsxEscape when available
         // (byte-identical to it), else Vincle's escapeContent as fallback.
@@ -638,17 +1166,56 @@ function emitChildren(
     } else if (child.type === "JSXExpressionContainer") {
       if (child.expression.type !== "JSXEmptyExpression") {
         const inner = child.expression;
+        if (rawPlan) {
+          out.rawTextHole(processExpressionForJsx(inner, ctx));
+          continue;
+        }
+        if (planEnabled(ctx)) {
+          const literal = literalText(inner);
+          if (literal !== null) {
+            out.static(escapeContent(literal));
+            continue;
+          }
+          const innerNode = inner as unknown as AnyNode;
+          if (innerNode.type === "ConditionalExpression") {
+            const consequent = literalText(innerNode["consequent"] as Expression);
+            const alternate = literalText(innerNode["alternate"] as Expression);
+            if (consequent !== null && alternate !== null) {
+              const test = processExpressionForJsx(innerNode["test"] as Expression, ctx);
+              out.hole(
+                `(${test}) ? ${JSON.stringify(escapeContent(consequent))} : ${JSON.stringify(escapeContent(alternate))}`,
+                false,
+                "r",
+              );
+              continue;
+            }
+          }
+        }
+        const fused = mapEnabled(ctx) ? mapFusion(inner) : null;
+        if (fused) {
+          ctx.used.add("jsxMap");
+          const sourceText = processExpressionForJsx(fused.source, ctx);
+          const callbackText = processExpressionForJsx(fused.callback, ctx);
+          out.hole(`jsxMap(${sourceText}, ${callbackText})`, true, "t");
+          continue;
+        }
         const exprText = processExpressionForJsx(inner, ctx);
         // A JS template literal always evaluates to a string. It cannot
         // contain a VNode that needs rendering under a later Provider.
         const scalar = inner.type === "TemplateLiteral";
-        out.hole(
-          ctx.compatibility || scalar ? escapeCall(exprText, ctx, scalar) : exprText,
-          !scalar,
-        );
+        if (planEnabled(ctx)) {
+          out.hole(exprText, !scalar, "t");
+        } else {
+          out.hole(
+            ctx.compatibility || scalar ? escapeCall(exprText, ctx, scalar) : exprText,
+            !scalar,
+          );
+        }
       }
     } else if (child.type === "JSXElement") {
-      if (isEligibleElement(child, ctx, foreign)) {
+      if (rawPlan) {
+        out.rawTextHole(processExpressionForJsx(child as unknown as Expression, ctx));
+      } else if (isEligibleElement(child, ctx, foreign)) {
         const tag = (child.openingElement.name as JSXIdentifier).name;
         emitOpening(tag, child.openingElement.attributes, out, ctx);
         if (!isVoidElement(tag)) {
@@ -660,6 +1227,7 @@ function emitChildren(
             ctx.compatibility,
             foreignAfter(tag, foreign),
           );
+          if (rawtextTagOf(tag, foreign, ctx)) out.endRawText(ctx);
           out.static(`</${tag}>`);
         }
       } else {
@@ -669,13 +1237,15 @@ function emitChildren(
         // it through the tree walk. Wrapping it here would double-handle it
         // (jsxEscape lets VNodes through, but the call is pure overhead).
         const replaced = processExpressionForJsx(child as unknown as Expression, ctx);
-        out.hole(replaced, true);
+        out.hole(replaced, true, "d");
       }
     } else if (child.type === "JSXFragment") {
       emitChildren(child.children, out, ctx, rawtextTag, false, foreign);
     } else if (child.type === "JSXSpreadChild") {
       const exprText = ctx.source.slice(child.expression.start, child.expression.end);
-      out.hole(escapeCall(exprText, ctx), true);
+      if (rawPlan) out.rawTextHole(exprText);
+      else if (planEnabled(ctx)) out.hole(exprText, true, "d");
+      else out.hole(escapeCall(exprText, ctx), true);
     }
   }
 }
