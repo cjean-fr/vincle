@@ -6,7 +6,7 @@ import path from "node:path";
 import config from "../../docs.config.js";
 import ssg from "../../ssg.config.js";
 
-export const meta = { title: "Agent discovery", sitemap: false, search: false };
+export const meta = { title: "Agent discovery", sitemap: false, search: false, ogImage: false };
 
 interface AgentSkill {
   name: string;
