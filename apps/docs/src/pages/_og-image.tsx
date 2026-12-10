@@ -1,4 +1,4 @@
-import type { OgImageContext } from "@vincle/ssg";
+import type { OgImageContext, OgImageFormat } from "@vincle/ssg";
 
 import docs from "../../docs.config.js";
 import { tabFor } from "../lib/sidebar.js";
@@ -11,6 +11,9 @@ const COLOR = {
   accent: "#8db5ff",
   border: "#293b53",
 };
+
+/** Lossy WebP: about a quarter of the weight of the PNG for these gradients. */
+export const format: OgImageFormat = { type: "webp", quality: 90 };
 
 export default function Card({ url, title, description }: OgImageContext) {
   const section = tabFor(docs.tabs, url)?.label ?? null;

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a `format` export to `_og-image` modules. Cards stay PNG by default; `{ type: "webp", quality }` writes lossy WebP instead (`og.webp`, `og-<name>.webp`), with `quality` an integer from 1 to 100 (default 90). `meta.image` and the content-addressed cache follow the module's format. Not every link-preview crawler reads WebP, so keep the default PNG when the preview must work everywhere.
+
 ## 0.7.0 — 2026-12-08
 
 - **Breaking**: render social cards with Takumi instead of `satori` and `@resvg/resvg-js`. The optional peers are now `@takumi-rs/core` and `@takumi-rs/helpers` (`^2.22.1`); the `satori` and `@resvg/resvg-js` peers are removed. Cards stay PNG files at the same paths, and the `_og-image` module contract (components, `size`, `variants`, `fonts`) is unchanged. To migrate, run `bun add @takumi-rs/core @takumi-rs/helpers` (or the npm equivalent) and remove `satori` and `@resvg/resvg-js` if nothing else uses them. Takumi lays text out with its own engine, so card pixels and line breaks can differ slightly from `satori`; check your cards after upgrading. Gradients are dithered before the 8-bit conversion, so dark gradients no longer show diagonal bands. Each card now renders in about a fifth of the time and the PNG is about a quarter of the size on the measured test card (1200 × 630, 5 ms and 35 KB against 25 ms and 130 KB).

@@ -46,18 +46,31 @@ export interface OgImageContext {
 /** Social card component: pure JSX, stateless, no DOM or browser APIs. */
 export type OgImageRender = (context: OgImageContext) => unknown;
 
-/** A named extra card: emitted as `og-<name>.png` next to the default one. */
+/** Image encoding of a module's cards: PNG by default, or lossy WebP at a quality of 1 to 100. */
+export type OgImageFormat = { type: "png" } | { type: "webp"; quality?: number };
+
+/** A named extra card: emitted as `og-<name>.png` (`.webp` with a WebP format) next to the default one. */
 export type OgImageVariant = OgImageRender | { render: OgImageRender; size?: OgImageSize };
 
 const OG_IMAGE_BASENAME = "_og-image";
 const OG_IMAGE_EXTENSIONS = ["tsx", "jsx", "ts", "js"];
 const DEFAULT_SIZE: OgImageSize = { width: 1200, height: 630 };
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
+const DEFAULT_WEBP_QUALITY = 90;
+
+/** A card format with every default applied. */
+type ResolvedFormat = { type: "png" } | { type: "webp"; quality: number };
+
+/** File extension of a module's cards. */
+export function ogImageExtension(format: { type: "png" | "webp" }): "png" | "webp" {
+  return format.type;
+}
 
 interface LoadedOgImage {
   render: OgImageRender;
   variants: Record<string, { render: OgImageRender; size: OgImageSize }>;
   size: OgImageSize;
+  format: ResolvedFormat;
   fonts: Array<{ name: string; data: Buffer; weight: number; style: string }>;
   /** Font files read for this module, so callers can watch them. */
   fontFiles: string[];
@@ -70,7 +83,8 @@ interface TakumiRenderer {
     options: {
       width: number;
       height: number;
-      format: "png";
+      format: "png" | "webp";
+      quality?: number;
       dithering: "ordered-bayer";
     },
   ): Promise<Uint8Array>;
@@ -214,6 +228,7 @@ export function ogImageLoader() {
             context: { file },
           });
         const size = readSize(mod["size"], file) ?? DEFAULT_SIZE;
+        const format = readFormat(mod["format"], file);
         const variants: LoadedOgImage["variants"] = {};
         const declared = mod["variants"];
         if (declared !== undefined) {
@@ -298,12 +313,28 @@ export function ogImageLoader() {
               context: { file },
             });
         }
-        return { render: render as OgImageRender, variants, size, fonts, fontFiles };
+        return { render: render as OgImageRender, variants, size, format, fonts, fontFiles };
       });
       cache.set(key, pending);
     }
     return pending;
   };
+}
+
+function readFormat(value: unknown, file: string): ResolvedFormat {
+  if (value === undefined) return { type: "png" };
+  const format = value as { type?: unknown; quality?: unknown } | null;
+  if (format?.type === "png" && format.quality === undefined) return { type: "png" };
+  if (format?.type === "webp") {
+    const quality = format.quality ?? DEFAULT_WEBP_QUALITY;
+    if (typeof quality === "number" && Number.isInteger(quality) && quality >= 1 && quality <= 100)
+      return { type: "webp", quality };
+  }
+  throw failure(`Invalid social card format: ${file}`, {
+    reason: "OG_IMAGE_FAILED",
+    hint: 'Export format as { type: "png" } or { type: "webp", quality } with an integer quality from 1 to 100 (default 90).',
+    context: { file },
+  });
 }
 
 function readSize(value: unknown, file: string): OgImageSize | undefined {
@@ -404,10 +435,14 @@ async function toElement(value: unknown, file: string): Promise<unknown> {
   });
 }
 
-/** Output path of one card, relative to dist: `<route>/og[-<name>].png`. */
-export function ogImagePath(route: string, name?: string): string {
+/** Output path of one card, relative to dist: `<route>/og[-<name>].<png|webp>`. */
+export function ogImagePath(
+  route: string,
+  name?: string,
+  extension: "png" | "webp" = "png",
+): string {
   const base = route.replace(/^\/+|\/+$/g, "");
-  const file = name === undefined ? "og.png" : `og-${name}.png`;
+  const file = name === undefined ? `og.${extension}` : `og-${name}.${extension}`;
   return base === "" ? file : `${base}/${file}`;
 }
 
@@ -468,6 +503,8 @@ export async function renderOgImages(
       .update("\0")
       .update(`${size.width}x${size.height}`)
       .update("\0")
+      .update(JSON.stringify(item.module.format))
+      .update("\0")
       .update(
         item.module.fonts
           .map((font) =>
@@ -484,7 +521,9 @@ export async function renderOgImages(
           .join(","),
       )
       .digest("hex");
-    const png = await cachedPng(cacheDirectory, key, async () => {
+    const format = item.module.format;
+    const extension = ogImageExtension(format);
+    const image = await cachedImage(cacheDirectory, key, extension, async () => {
       let renderer = renderers.get(item.module);
       if (!renderer)
         renderers.set(item.module, (renderer = new Renderer({ fonts: item.module.fonts })));
@@ -494,11 +533,13 @@ export async function renderOgImages(
       return renderer.render(node, {
         width: size.width,
         height: size.height,
-        format: "png",
+        ...(format.type === "webp"
+          ? { format: "webp" as const, quality: format.quality }
+          : { format: "png" as const }),
         dithering: "ordered-bayer",
       });
     });
-    await emit({ path: ogImagePath(item.route, name), content: png });
+    await emit({ path: ogImagePath(item.route, name, extension), content: image });
   };
   const tasks: Array<() => Promise<void>> = [];
   for (const item of work) {
@@ -517,30 +558,36 @@ export async function renderOgImages(
 }
 
 /**
- * Content-addressed PNG cache: the card only re-renders when its converted
- * tree, size or fonts change, so incremental builds stay fast. Best-effort: a
- * cache failure never fails a build.
+ * Content-addressed image cache: the card only re-renders when its converted
+ * tree, size, format or fonts change, so incremental builds stay fast.
+ * Best-effort: a cache failure never fails a build.
  */
-async function cachedPng(
+async function cachedImage(
   directory: string,
   key: string,
+  extension: "png" | "webp",
   render: () => Promise<Uint8Array>,
 ): Promise<Uint8Array> {
-  const target = path.join(directory, `${key}.png`);
+  const target = path.join(directory, `${key}.${extension}`);
   try {
     const cached = await readFile(target);
-    if (cached.length > 8 && cached[0] === 0x89 && cached[1] === 0x50) return cached;
+    // The container's own signature: a truncated or foreign file is rendered again.
+    const valid =
+      extension === "png"
+        ? cached.length > 8 && cached[0] === 0x89 && cached[1] === 0x50
+        : cached.length > 12 && cached.toString("latin1", 0, 4) === "RIFF";
+    if (valid) return cached;
   } catch {
     // Cold cache or unreadable entry: render below.
   }
-  const png = await render();
+  const image = await render();
   try {
     await mkdir(directory, { recursive: true });
     const temporary = `${target}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-    await writeFile(temporary, png);
+    await writeFile(temporary, image);
     await rename(temporary, target);
   } catch {
     // Caching is an optimization; the rendered card is still returned.
   }
-  return png;
+  return image;
 }
