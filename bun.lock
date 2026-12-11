@@ -189,6 +189,10 @@
         "@takumi-rs/helpers",
       ],
     },
+    "packages/ssg-dictionary": {
+      "name": "@vincle/ssg-dictionary",
+      "version": "0.0.0",
+    },
     "packages/vite-plugin": {
       "name": "@vincle/vite-plugin",
       "version": "0.9.2",
@@ -751,6 +755,8 @@
     "@vincle/precompile": ["@vincle/precompile@workspace:packages/precompile"],
 
     "@vincle/ssg": ["@vincle/ssg@workspace:packages/ssg"],
+
+    "@vincle/ssg-dictionary": ["@vincle/ssg-dictionary@workspace:packages/ssg-dictionary"],
 
     "@vincle/vite-plugin": ["@vincle/vite-plugin@workspace:packages/vite-plugin"],
 
