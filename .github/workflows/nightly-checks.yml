@@ -100,7 +100,9 @@ jobs:
         if: always()
         with:
           name: mutation-${{ strategy.job-index }}
-          path: packages/*/reports/
+          path: |
+            packages/*/reports/
+            packages/*/mutation/
           if-no-files-found: ignore
 
   # ── Issue management (runs after all test jobs) ───────────────────────
