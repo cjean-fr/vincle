@@ -817,39 +817,45 @@ function literalAttrValue(expr: Expression): string | number | boolean | null | 
   return undefined;
 }
 
-/** One folded class-array item as a string expression, or null to bail. */
+/** Fold a class entry only when its string contribution is known. */
 function classItemText(expr: Expression, ctx: TransformContext, out: string[]): boolean {
   const node = expr as unknown as AnyNode;
-  if (node.type === "ArrayExpression") {
-    const elements = node["elements"] as (AnyNode | null)[] | undefined;
-    if (!elements) return false;
-    for (const element of elements) {
-      if (element === null) continue;
-      if (!classItemText(element as unknown as Expression, ctx, out)) return false;
-    }
-    return true;
-  }
-  const literal = literalText(expr);
-  if (literal !== null) {
-    out.push(JSON.stringify(literal));
+  // The runtime accepts only non-empty strings from a flat array. Leave
+  // nested arrays to it so their expressions are still evaluated in order.
+  if (node.type === "ArrayExpression") return false;
+  const literal = literalAttrValue(expr);
+  if (literal !== undefined) {
+    if (typeof literal === "string") out.push(JSON.stringify(literal));
     return true;
   }
   if (node.type === "ConditionalExpression") {
-    const consequent = literalText(node["consequent"] as Expression);
-    const alternate = literalText(node["alternate"] as Expression);
-    if (consequent === null || alternate === null) return false;
+    const consequent = literalAttrValue(node["consequent"] as Expression);
+    const alternate = literalAttrValue(node["alternate"] as Expression);
+    if (consequent === undefined || alternate === undefined) return false;
     const test = processExpressionForJsx(node["test"] as Expression, ctx);
-    out.push(`(${test}) ? ${JSON.stringify(consequent)} : ${JSON.stringify(alternate)}`);
+    out.push(
+      `(${test}) ? ${JSON.stringify(typeof consequent === "string" ? consequent : "")} : ${JSON.stringify(typeof alternate === "string" ? alternate : "")}`,
+    );
     return true;
   }
   if (node.type === "LogicalExpression" && node["operator"] === "&&") {
-    const right = literalText(node["right"] as Expression);
-    if (right === null) return false;
+    const right = literalAttrValue(node["right"] as Expression);
+    if (right === undefined) return false;
     const left = processExpressionForJsx(node["left"] as Expression, ctx);
-    out.push(`(${left}) ? ${JSON.stringify(right)} : ""`);
+    out.push(`(${left}) ? ${JSON.stringify(typeof right === "string" ? right : "")} : ""`);
     return true;
   }
   return false;
+}
+
+function foldClassArray(expr: AnyNode, ctx: TransformContext): string | null {
+  const elements = expr["elements"] as (AnyNode | null)[];
+  const items: string[] = [];
+  for (const element of elements) {
+    if (element !== null && !classItemText(element as unknown as Expression, ctx, items))
+      return null;
+  }
+  return `[${items.join(", ")}].filter(Boolean).join(" ")`;
 }
 
 function emitAttribute(
@@ -953,9 +959,9 @@ function emitAttribute(
           }
         }
         if (htmlName === "class" && exprNode.type === "ArrayExpression") {
-          const items: string[] = [];
-          if (classItemText(expr, ctx, items)) {
-            out.hole(`[${items.join(", ")}].filter(Boolean).join(" ")`, false, "a", htmlName);
+          const folded = foldClassArray(exprNode, ctx);
+          if (folded !== null) {
+            out.hole(folded, false, "a", htmlName);
             return;
           }
         }

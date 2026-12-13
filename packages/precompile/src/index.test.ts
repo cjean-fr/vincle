@@ -90,6 +90,8 @@ function duplicateIdentifierErrors(code: string): string[] {
     strict: true,
     skipLibCheck: true,
     noResolve: true,
+    noLib: true,
+    types: [],
   };
   const host = ts.createCompilerHost(options);
   const source = ts.createSourceFile(fileName, code, options.target!, true, ts.ScriptKind.TSX);
