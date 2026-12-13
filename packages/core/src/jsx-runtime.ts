@@ -767,10 +767,10 @@ export function jsxRawText(
 }
 
 /**
- * Fused `.map()` child: invoke every callback eagerly, exactly as
- * `Array.prototype.map` would, concatenate synchronous rows directly, and
- * defer only the rendering of rows that need the Provider (components,
- * promises, nested templates). A non-array receiver keeps its own `map`.
+ * Fused `.map()` child: invoke callbacks eagerly for present array entries,
+ * concatenate synchronous rows directly, and defer rendering of rows that
+ * need the Provider (components, promises, nested templates). A non-array
+ * receiver keeps its own `map`.
  */
 export function jsxMap(
   source: unknown,
@@ -782,6 +782,7 @@ export function jsxMap(
   let out = "";
   let deferred: unknown[] | null = null;
   for (let i = 0; i < source.length; i++) {
+    if (!(i in source)) continue;
     const row = callback(source[i], i, source);
     if (deferred !== null) {
       deferred.push(row);

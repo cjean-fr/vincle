@@ -95,6 +95,7 @@ describe("precompile plans", () => {
       text: '<p>{active ? `text` : "other"}|{`value ${data}`}|{active ? data : ""}</p>',
       spread: '<div id="card" hidden {...{ hidden: false, class: "card" }} title={data} />',
       mapping: '<ol>{["one", "two"].map(value => { return <li>{value}</li>; })}</ol>',
+      sparseMapping: `<ol>{sparse.map((value, index) => <li>{read(\`row:\${index}:\${value}\`)}</li>)}</ol>`,
       components: "<div><Badge /><Label tone={tone}>{data}</Label><Label>{data}</Label></div>",
       order: '<Order b={read("b")} a={read("a")} />',
       defaulted: "<Defaulted />",
@@ -102,6 +103,7 @@ describe("precompile plans", () => {
     };
     const source = `
       const data = "A & B", tone = "navy", size = 2, otherStyle = { margin: 0 };
+      const sparse = [, "two", undefined];
       const Badge = () => <span>New</span>;
       const Label = ({ tone = "black", children }) => <span style={{ color: tone }}>{children}</span>;
       const Order = ({ a, b }) => <p>{a}{b}</p>;
@@ -125,6 +127,7 @@ describe("precompile plans", () => {
         const output = join(directory, positional ? "positional.tsx" : "descriptor.tsx");
         const code = compile(source, positional);
         expect(code).toContain(positional ? "jsxPlanDescriptor(" : "jsxPlanDef(");
+        expect(code).toContain("jsxMap(sparse,");
         await writeFile(output, code);
         const compiled = (await import(output)) as Cases;
         ordinary.calls.length = 0;
@@ -135,7 +138,16 @@ describe("precompile plans", () => {
             );
           }
         }
-        expect(ordinary.calls).toEqual(["b", "a", "b", "a"]);
+        expect(ordinary.calls).toEqual([
+          "row:1:two",
+          "row:2:undefined",
+          "row:1:two",
+          "row:2:undefined",
+          "b",
+          "a",
+          "b",
+          "a",
+        ]);
         expect(compiled.calls).toEqual(ordinary.calls);
       }
     } finally {
