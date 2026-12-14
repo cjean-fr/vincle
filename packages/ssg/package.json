@@ -66,8 +66,8 @@
     "vite": "catalog:"
   },
   "devDependencies": {
-    "@takumi-rs/core": "^2.22.1",
-    "@takumi-rs/helpers": "^2.22.1",
+    "@takumi-rs/core": "^2.23.2",
+    "@takumi-rs/helpers": "^2.23.2",
     "@types/node": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:"
