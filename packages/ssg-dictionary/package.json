@@ -1,0 +1,11 @@
+{
+  "name": "@vincle/ssg-dictionary",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "format": "oxfmt",
+    "check": "bun check --no-script",
+    "test": "bun test"
+  }
+}
