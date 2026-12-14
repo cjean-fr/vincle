@@ -11,6 +11,16 @@ which is what took async rendering out of the bench: half of what it measured
 was the engine's promise machinery, not our code. Its correctness is held by the
 tests, not by a measurement.
 
+Every precompile term in this bench is generated from a JSX source by
+`gen-precompile.mjs` (`realworld/shared.tsx`, `fixtures/list.tsx`,
+`fixtures/arrays.tsx`, `fixtures/provider.tsx`), never written by hand as
+`jsxTemplate` calls. A hand-kept fixture measures what the transform emitted
+when the fixture was written; it stops measuring the transform the day the
+emission changes, and it did: the descriptor and positional plans read as
+nothing on the hand-written cases until the fixtures were generated. The
+tree-walk terms stay as `jsx()` calls, the spelling the transform starts
+from, and the generator asserts byte-identical output between the spellings.
+
 ## Where the cases come from
 
 `text`, `stack` and `realworld` are not ours. They are ports of the benchmarks
@@ -79,6 +89,13 @@ moment. Record your own locally, right before changing the code.
 sampling time per entry, plus its adaptive warm-up. It does not use `run()`'s
 empty calibrations. Total duration depends on how many cases are selected and
 how many implementations each has.
+
+`bench:stats` measures each case in a fresh process of its own, so no case
+inherits the optimised code and inline caches of the one before it. The order of
+a shared process was not neutral: Preact's `stack` reads about 385 ops/s alone
+and 575 to 650 after `text` (Node 26, 20 runs), while Core stays at about 645
+either way. A run costs one start-up per case. `--together` restores one process
+per run, to reproduce numbers taken that way.
 
 `VINCLE_BENCH_CASES=text,stack` selects cases without changing their sampling
 settings. A change to the harness, warm-up, runtime or competitors can change
@@ -209,6 +226,27 @@ a value above 1 means the current code is slower; below 1 means it is faster.
 
 The result preserves source refs and fingerprints; files under `results/` stay
 local. An old snapshot without versions is useful context, not a causal test.
+
+## The precompile-vs-kitajs list
+
+The comparison page's list table (Vincle precompile against kitajs on a
+100-row list) is produced by one command:
+
+```bash
+bun run bench:kitajs                    # both engines, 7 fresh processes each
+bun run bench:kitajs -- --runs 8 --engines bun --save results/kitajs-list.json
+```
+
+Equal work is the point of that table. Vincle escapes every text hole; kitajs
+escapes only where asked, through the `safe` attribute or the `escapeHtml`
+helper. The script measures both kitajs routes, asserts their outputs are
+byte-identical to Vincle's before trusting any timing, and takes the headline
+ratio against the faster route: kitajs at its best documented escaping, not
+its slowest. kitajs with no escaping is measured as the different-work
+reference. The Vincle term is the transform-generated list fixture, the same
+code the `precompile` case measures. Each renderer runs in fresh processes
+with the order rotated, and the table reports medians; absolute times belong
+to the machine, the ratios compare better across machines.
 
 ## Locating a cost
 
@@ -403,3 +441,8 @@ To select an explicit Node executable instead of the one on PATH, set
 `VINCLE_BENCH_NODE` to its path (`node -p process.execPath` reports the binary
 currently used by the shell). Both the ordinary Node series and Node A/B use
 that path. A process that emits no JSON now produces an explicit error.
+
+Node runs with `--stack-size=2000`. The `stack` case renders trees 1000
+components deep, and `preact-render-to-string` needs two recursive frames per
+level, which overflows V8's default stack of 984 KB. The setting is the same
+for every library and does not change throughput.
