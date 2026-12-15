@@ -34,6 +34,22 @@ describe("SSG build", () => {
     expect(security).toContain('<th scope="col">Characters escaped</th>');
   });
 
+  it("draws comparison charts with a common scale and preserves exact benchmark data", async () => {
+    const route = path.join(DIST_DIR, "guide/comparison");
+    const html = await readFile(`${route}.html`, "utf8");
+    const markdown = await readFile(`${route}.md`, "utf8");
+    expect(html.match(/<figure class="docs-bench-card">/g)).toHaveLength(6);
+    expect(html.match(/class="docs-bench-baseline"/g)).toHaveLength(12);
+    expect(html.indexOf("docs-bench-throughput")).toBeLessThan(html.indexOf("docs-bench-ratios"));
+    expect(html).toMatch(/class="docs-bench-value">[\d,]+ pages\/s<\/span>/);
+    expect(html).toMatch(/class="docs-bench-value">(?:\d+% (?:higher|lower)|Equal)<\/span>/);
+    expect(html).toContain("@kitajs/html (default) · unescaped");
+    expect(html).toMatch(/class="docs-bench-value">[\d.]+ µs<\/span>/);
+    expect(html).toContain("<summary>Data table: precompile timings</summary>");
+    expect(markdown).toMatch(/\d+\.\d+× ± \d+\.\d+/);
+    expect(markdown).toMatch(/\d+\.\d+ µs/);
+  });
+
   it("publishes MIME-sniffing protection without overriding asset content types", async () => {
     const headers = await readFile(path.join(DIST_DIR, "_headers"), "utf8");
     expect(headers).toContain("/*\n  X-Content-Type-Options: nosniff");

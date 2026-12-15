@@ -306,15 +306,21 @@ for (const [kase, values] of Object.entries(arrayFixtures)) {
   }
 }
 
-// `stats.js` asks which cases exist, then measures each in its own process.
+const requestedCases = process.env.VINCLE_BENCH_CASES?.split(",");
+if (requestedCases?.some((kase) => !Object.hasOwn(CASES, kase)))
+  throw new Error("Unknown benchmark case");
+
+// `stats.js` asks which cases to measure in separate processes.
 if (process.argv.includes("--list-cases")) {
-  console.log(JSON.stringify(Object.keys(CASES)));
+  console.log(
+    JSON.stringify(
+      Object.keys(CASES).filter((kase) => !requestedCases || requestedCases.includes(kase)),
+    ),
+  );
   process.exit(0);
 }
 
 const results = [];
-const requestedCases = process.env.VINCLE_BENCH_CASES?.split(",");
-if (requestedCases?.some((kase) => !(kase in CASES))) throw new Error("Unknown benchmark case");
 for (const [kase, name, fn] of BENCHES) {
   if (requestedCases && !requestedCases.includes(kase)) continue;
   const { avg } = await measure(fn);

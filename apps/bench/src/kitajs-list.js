@@ -74,7 +74,15 @@ if (process.argv.includes("--measure")) {
   const output = String(await fn());
   const hash = createHash("sha256").update(output).digest("hex");
   const { avg } = await measure(fn);
-  console.log(JSON.stringify({ renderer: name, avgNs: avg, bytes: output.length, hash }));
+  console.log(
+    JSON.stringify({
+      renderer: name,
+      avgNs: avg,
+      bytes: output.length,
+      hash,
+      runtime: process.versions.bun ?? process.version,
+    }),
+  );
   process.exit(0);
 }
 
@@ -107,6 +115,7 @@ const median = (xs) => {
 };
 
 const results = {};
+const runtimes = {};
 for (const engine of engines) {
   results[engine] = {};
   const names = Object.keys(RENDERERS);
@@ -126,6 +135,9 @@ for (const engine of engines) {
       }
       const line = child.stdout.trim().split("\n").at(-1);
       const parsed = JSON.parse(line);
+      if (runtimes[engine] && runtimes[engine] !== parsed.runtime)
+        throw new Error(`${engine}: runtime changed between samples`);
+      runtimes[engine] = parsed.runtime;
       samples[name].push(parsed.avgNs / 1000);
       hashes[name] = { hash: parsed.hash, bytes: parsed.bytes };
     }
@@ -181,7 +193,7 @@ row("`@kitajs/html` (`safe` attribute)", "kitajs-safe", "escapes");
 row("`@kitajs/html` (default)", "kitajs-default", "does not escape");
 console.log("");
 console.log(
-  `Runtime: Bun ${process.versions.bun ?? "?"} (driver), Node ${process.version}. ` +
+  `Runtime: ${engines.map((engine) => `${engine} ${runtimes[engine]}`).join(", ")}. ` +
     `Absolute times belong to this machine; the ratios compare better across machines. ` +
     `Re-record, don't compare across sessions.`,
 );
@@ -189,8 +201,11 @@ console.log(
 if (save) {
   writeFileSync(
     save,
-    JSON.stringify({ runs, engines, recordedAt: new Date().toISOString(), results }, null, 2) +
-      "\n",
+    JSON.stringify(
+      { runs, engines, runtimes, recordedAt: new Date().toISOString(), results },
+      null,
+      2,
+    ) + "\n",
   );
   console.log(`saved ${save}`);
 }
