@@ -4,13 +4,20 @@ import { runInNewContext } from "node:vm";
 
 import { messages, t } from "../src/lib/messages.js";
 
-function setup(writeText: (text: string) => Promise<void>) {
+function setup(writeText: (text: string) => Promise<void>, lines: string[] = []) {
   const handlers: Record<string, () => Promise<void>> = {};
   const attributes: Record<string, string> = {};
   const timers = new Map<number, () => void>();
   let nextTimer = 0;
   const tooltip = { textContent: "" };
-  const block = { textContent: "code" };
+  const block = {
+    textContent: lines.length ? lines.join("") : "code",
+    matches: () => lines.length > 0,
+    querySelectorAll: (selector: string) => {
+      expect(selector).toBe(":scope > .line");
+      return lines.map((textContent) => ({ textContent }));
+    },
+  };
   const button = {
     hidden: true,
     title: t("copyCode"),
@@ -78,6 +85,16 @@ test("copies the block, confirms, then resets", async () => {
   expect(page.attributes["data-copied"]).toBeUndefined();
   expect(page.attributes["aria-label"]).toBe(t("copyCode"));
   expect(page.tooltip.textContent).toBe("");
+});
+
+test("preserves line breaks, blank lines and indentation when copying highlighted rows", async () => {
+  const lines = ["function example() {", "", "  return true;", "}"];
+  let written = "";
+  const page = setup(async (text) => {
+    written = text;
+  }, lines);
+  await page.click();
+  expect(written).toBe("function example() {\n\n  return true;\n}");
 });
 
 test("a second click while the write is in flight starts no second write", async () => {
