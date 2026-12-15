@@ -43,7 +43,7 @@
   },
   "scripts": {
     "build": "rm -rf dist && tsc",
-    "mutation": "stryker run",
+    "mutation": "mutator",
     "test": "bun test",
     "check": "bun check",
     "format": "oxfmt"
@@ -52,7 +52,8 @@
     "@vincle/core": "workspace:^"
   },
   "devDependencies": {
-    "@stryker-mutator/core": "catalog:",
+    "@mizchi/mutator": "catalog:",
+    "@mizchi/mutator-bun": "catalog:",
     "@types/bun": "catalog:",
     "@typescript-eslint/parser": "catalog:",
     "@typescript-eslint/rule-tester": "catalog:",

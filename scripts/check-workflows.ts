@@ -38,7 +38,7 @@ export function commandPlan(command: string): { task: string; args: string[] } |
     if (!manifest) throw new Error(`Workflow selects unknown package: ${filter}`);
     const task = words[3]!;
     if (!(task in manifest.scripts)) throw new Error(`${filter} has no script ${task}`);
-    // Mutation must build declared prerequisites through Turbo, not just run Stryker.
+    // Mutation must build declared prerequisites through Turbo, not just run Mutator.
     if (task !== "mutation") return;
     args = ["run", task, words[2], ...words.slice(4)];
   } else if (words[1] === "run") {

@@ -28,7 +28,8 @@
       "vite": "^8.4.3",
       "csstype": "^3.2.4",
       "oxc-parser": "^0.153.0",
-      "@stryker-mutator/core": "^10.1.1"
+      "@mizchi/mutator": "0.5.8",
+      "@mizchi/mutator-bun": "0.5.8"
     }
   },
   "type": "module",

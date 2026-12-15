@@ -194,7 +194,7 @@ const AUDITED: RawSite[] = [
 ];
 
 /**
- * Stryker rewrites every source file with its own scaffolding, which this scan
+ * Mutation tools rewrite every source file with their own scaffolding, which this scan
  * would read as code: on instrumented sources the comparison is skipped.
  */
 const INSTRUMENTED_MARKER = "stryMutAct_";
