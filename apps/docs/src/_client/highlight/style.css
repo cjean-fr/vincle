@@ -14,13 +14,42 @@
   --shiki-token-string-expression: #116329;
   --shiki-token-punctuation: var(--docs-code-text);
   --shiki-token-link: #0969da;
+  --docs-code-font-size: 0.85rem;
+  --docs-code-line-height: 1.7;
+  --docs-code-line-size: calc(var(--docs-code-font-size) * var(--docs-code-line-height));
+  --docs-code-padding-block: 1rem;
+  --docs-copy-size: calc(var(--docs-code-line-size) * 1.08);
+  /* The button and the first code line share a vertical center. */
+  --docs-copy-top: calc(
+    var(--docs-code-padding-block) + (var(--docs-code-line-size) - var(--docs-copy-size)) / 2
+  );
+  --docs-copy-right: 0.6rem;
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
   margin: 1.25rem 0;
   overflow: hidden;
   border: 1px solid var(--docs-code-border);
   border-radius: 0.25rem;
   background: var(--docs-code-bg);
   color: var(--docs-code-text);
+}
+/* The copy button and its tooltip anchor to the pre's own grid row: they sit
+   at the code area's top corner, below the caption or terminal bar when there
+   is one, whatever its height. Without a bar the empty first row collapses
+   and the placement is unchanged. */
+.docs-code-block > :is(.docs-code-caption, .docs-terminal-bar) {
+  grid-area: 1 / 1;
+}
+.docs-code-block > pre {
+  grid-area: 2 / 1;
+}
+.docs-code-block > :is([data-docs-copy], .docs-copy-tooltip) {
+  grid-area: 2 / 1;
+  position: relative;
+  inset: auto;
+  place-self: start end;
 }
 .docs-code-caption {
   display: flex;
@@ -56,12 +85,11 @@
   --shiki-token-link: #58a6ff;
 }
 .docs-code-block [data-docs-copy] {
-  position: absolute;
   z-index: 1;
-  top: 0.6rem;
-  right: 0.6rem;
-  width: 2rem;
-  height: 2rem;
+  margin: var(--docs-copy-top) var(--docs-copy-right);
+  /* Scale with a normal code line, with a little extra room around the icon. */
+  width: var(--docs-copy-size);
+  height: var(--docs-copy-size);
   display: grid;
   place-items: center;
   border: 1px solid var(--docs-code-border);
@@ -73,16 +101,22 @@
   pointer-events: none;
   transition: opacity 0.15s ease;
 }
+.docs-code-block .docs-copy-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 1.7;
+}
 .docs-code-block [data-docs-copy][hidden] {
   display: none;
-}
-.docs-code-block.has-title [data-docs-copy] {
-  top: 2.9rem;
 }
 .docs-code-block:hover [data-docs-copy],
 .docs-code-block [data-docs-copy]:focus {
   opacity: 1;
   pointer-events: auto;
+}
+/* The confirmation stays readable even once the pointer leaves the block. */
+.docs-code-block [data-docs-copy]:is([data-copied], [data-failed]) {
+  opacity: 1;
 }
 .docs-copy-check,
 [data-copied] .docs-copy-icon {
@@ -97,11 +131,13 @@
 }
 .docs-code-block pre {
   margin: 0;
-  padding: 1rem 1.25rem;
+  padding: var(--docs-code-padding-block) 1.25rem;
+  /* Even a one-line block contains the button and both vertical margins. */
+  min-height: calc(var(--docs-copy-size) + var(--docs-copy-top) * 2);
   overflow-x: auto;
   font-family: var(--docs-font-mono);
-  font-size: 0.85rem;
-  line-height: 1.7;
+  font-size: var(--docs-code-font-size);
+  line-height: var(--docs-code-line-height);
   scrollbar-width: thin;
   scrollbar-color: var(--docs-code-border) transparent;
 }
@@ -139,6 +175,11 @@
 }
 .docs-terminal pre {
   padding-right: 3.5rem;
+}
+@media (max-width: 767px) {
+  .docs-code-block.docs-terminal pre {
+    padding-right: 1.25rem;
+  }
 }
 .docs-terminal pre code {
   position: relative;
@@ -182,21 +223,16 @@
   font-family: var(--docs-font-mono);
   font-size: 0.75rem;
 }
-.docs-code-block.docs-terminal [data-docs-copy] {
-  top: 2.6rem;
-}
-
 .docs-copy-tooltip {
-  position: absolute;
   z-index: 2;
-  top: 0.6rem;
-  right: 3.2rem;
+  margin: var(--docs-code-padding-block)
+    calc(var(--docs-copy-right) + var(--docs-copy-size) + 0.25rem) 0 0;
   display: none;
-  padding: 0.3rem 0.65rem;
+  padding: 0.2rem 0.65rem;
   border-radius: 0.2rem;
   background: #218739;
   color: white;
-  font: 0.875rem/1.4 var(--docs-font-body);
+  font: 0.875rem/1.2 var(--docs-font-body);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -213,12 +249,6 @@
 [data-docs-copy][data-copied] + .docs-copy-tooltip,
 [data-docs-copy][data-failed] + .docs-copy-tooltip {
   display: block;
-}
-.docs-code-block.has-title .docs-copy-tooltip {
-  top: 2.9rem;
-}
-.docs-code-block.docs-terminal .docs-copy-tooltip {
-  top: 2.6rem;
 }
 /* Confirmation lives in the tooltip; keep the familiar copy icon. */
 .docs-code-block [data-copied] .docs-copy-icon {
@@ -272,42 +302,23 @@ html:not(.dark) .docs-terminal pre code::before {
   }
 }
 @media (pointer: coarse) {
-  .docs-code-block [data-docs-copy] {
-    width: 44px;
-    height: 44px;
+  /* The visual box stays compact; a transparent halo keeps the touch target
+     at 44px. */
+  .docs-code-block [data-docs-copy]::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: calc(-1 * var(--docs-copy-right));
+    inline-size: max(44px, 100%);
+    block-size: max(44px, 100%);
+    transform: translateY(-50%);
   }
   .docs-code-block pre {
+    min-height: max(44px, calc(var(--docs-copy-size) + var(--docs-copy-top) * 2));
     padding-right: 4rem;
   }
 }
 .docs-code-block [data-docs-copy]:focus-visible {
   outline: 2px solid var(--docs-code-text);
-  outline-offset: 2px;
-}
-
-/* On narrow screens the copy button moves into the terminal bar, so it cannot
-   cover a command that runs to the end of its line. */
-@media (max-width: 767px) {
-  .docs-code-block.docs-terminal .docs-terminal-bar {
-    min-height: 2.75rem;
-    padding-right: 3.5rem;
-  }
-  .docs-code-block.docs-terminal [data-docs-copy] {
-    top: 0.375rem;
-  }
-  .docs-code-block.docs-terminal .docs-copy-tooltip {
-    top: 0.5rem;
-  }
-  .docs-code-block.docs-terminal pre {
-    padding-right: 1.25rem;
-  }
-}
-@media (max-width: 767px) and (pointer: coarse) {
-  .docs-code-block.docs-terminal .docs-terminal-bar {
-    min-height: 3.5rem;
-  }
-  .docs-code-block.docs-terminal .docs-copy-tooltip {
-    top: 0.85rem;
-    right: 3.9rem;
-  }
+  outline-offset: 1px;
 }
