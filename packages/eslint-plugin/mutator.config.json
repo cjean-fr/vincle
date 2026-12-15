@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/@mizchi/mutator/schema/mutator.config.schema.json",
+  "runner": "bun",
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts"],
+  "excludedMutators": ["BlockStatement"],
+  "typecheck": false,
+  "concurrency": 4,
+  "maxWorkers": 4,
+  "reporters": ["text", "json", "html"],
+  "reportDir": "reports/mutation",
+  "thresholds": { "high": 85, "low": 60, "break": 60 }
+}

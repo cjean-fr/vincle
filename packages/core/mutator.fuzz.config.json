@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/@mizchi/mutator/schema/mutator.config.schema.json",
+  "runner": "bun",
+  "bunConfig": "bunfig.fuzz.toml",
+  "include": [
+    "src/attrs.ts",
+    "src/escape.ts",
+    "src/jsx-precompile-runtime.ts",
+    "src/jsx-runtime.ts",
+    "src/render.ts",
+    "src/serialize.ts",
+    "src/tag.ts",
+    "src/types.ts"
+  ],
+  "excludedMutators": ["BlockStatement"],
+  "typecheck": false,
+  "concurrency": 4,
+  "maxWorkers": 4,
+  "reporters": ["text", "json", "html"],
+  "reportDir": "reports/mutation-fuzz",
+  "thresholds": {
+    "high": 100,
+    "low": 100
+  }
+}

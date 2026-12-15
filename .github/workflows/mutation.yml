@@ -1,10 +1,10 @@
 name: Mutation
 
-# Manual trigger only. Run each package on its own runner so Stryker's worker
+# Manual trigger only. Run each package on its own runner so Mutator's worker
 # pools do not compete for the same CPUs when selecting `all`.
 #
-# Thresholds live in each `stryker.config.json`. This workflow doesn't repeat
-# them: Stryker exits non-zero under threshold on its own, and the job fails
+# Thresholds live in each `mutator.config.json`. This workflow doesn't repeat
+# them: Mutator exits 2 under `thresholds.break` on its own, and the job fails
 # with it.
 on:
   workflow_dispatch:
@@ -45,6 +45,12 @@ jobs:
         with:
           bun-version-file: package.json
 
+      # Mutator's CLI needs Node >= 24; the tests themselves still run on Bun.
+      - name: Setup Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -64,5 +70,4 @@ jobs:
           name: mutation-reports-${{ strategy.job-index }}
           path: |
             packages/*/reports/
-            packages/*/mutation/
           if-no-files-found: ignore

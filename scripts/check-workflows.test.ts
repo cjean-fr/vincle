@@ -103,7 +103,7 @@ test("a failed fuzz job reaches triage with the same seed window and a usable re
     "VINCLE_FUZZ_OFFSET=20000000000 bun run --filter=@vincle/core mutation:fuzz",
   );
 
-  // Exercise the initial Stryker test run with a realistic run ID. Treating it
+  // Exercise the initial mutation test run with a realistic run ID. Treating it
   // as a seed count exceeds Array.from's length limit before any test runs.
   const result = Bun.spawnSync(
     [

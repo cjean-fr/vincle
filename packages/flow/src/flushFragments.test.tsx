@@ -273,7 +273,7 @@ describe("flushFragments: error propagation", () => {
   });
 });
 
-// Same wide margin as timeout.test.ts: this suite also runs under Stryker at
+// Same wide margin as timeout.test.ts: this suite also runs under Mutator at
 // concurrency 2, where a contended core skews timers.
 const ARM_MS = 10;
 const OBSERVE_MS = 80;
