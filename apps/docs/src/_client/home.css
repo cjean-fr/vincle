@@ -124,15 +124,43 @@
 .dark .docs-hero-example .docs-code-block {
   --docs-code-header: #272c30;
 }
-/* Keep the complete example readable even on narrow screens, with the first
-   line clear of the copy button. */
-.docs-hero-example .docs-code-block pre {
-  padding-right: 3rem;
+.docs-hero-example .docs-code-block.has-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
-/* Marked rows still reach the pre's padding edge on the right. */
-.docs-hero-example .docs-code-block.has-marks pre code .line {
-  margin-right: -3rem;
-  padding-right: 3rem;
+/* Keep both copy controls in the filename bar rather than over the code. */
+.docs-hero-example .docs-code-caption,
+.docs-hero-example .docs-code-block.has-title [data-docs-copy],
+.docs-hero-example .docs-code-block.has-title .docs-copy-tooltip {
+  grid-area: 1 / 1;
+}
+.docs-hero-example .docs-code-title {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+}
+.docs-hero-example .docs-code-block.has-title [data-docs-copy] {
+  position: relative;
+  inset: auto;
+  place-self: center end;
+  margin: 0.25rem 0.6rem;
+}
+.docs-hero-example .docs-code-block [data-docs-copy]:is([data-copied], [data-failed]) {
+  opacity: 1;
+}
+.docs-hero-example .docs-code-block.has-title .docs-copy-tooltip {
+  position: relative;
+  inset: auto;
+  place-self: center end;
+  margin-inline-end: 3.2rem;
+}
+@media (pointer: coarse) {
+  .docs-hero-example .docs-code-block.has-title .docs-copy-tooltip {
+    margin-inline-end: calc(44px + 1.2rem);
+  }
+}
+.docs-hero-example .docs-code-block pre {
+  padding-inline: 1.25rem;
 }
 .docs-hero-example .docs-code-block pre,
 .docs-hero-example .docs-code-block pre code {

@@ -35,7 +35,14 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-docs-co
     copying = true;
     clearTimeout(resetTimer);
     try {
-      await navigator.clipboard.writeText(block.textContent ?? "");
+      // Highlighted rows are rendered as separate spans without newline nodes.
+      const lines = block.matches(".has-marks pre > code")
+        ? block.querySelectorAll(":scope > .line")
+        : [];
+      const text = lines.length
+        ? Array.from(lines, (line) => line.textContent).join("\n")
+        : (block.textContent ?? "");
+      await navigator.clipboard.writeText(text);
       show(copied, "data-copied", 1500);
     } catch {
       show(failed, "data-failed", 2500);
