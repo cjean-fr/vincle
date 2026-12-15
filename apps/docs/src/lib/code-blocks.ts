@@ -196,7 +196,7 @@ function pruneCache(): void {
           return { file, mtime: 0 };
         }
       })
-      .sort((a, b) => a.mtime - b.mtime);
+      .toSorted((a, b) => a.mtime - b.mtime);
     for (const { file } of entries.slice(0, entries.length - cacheMaxEntries)) {
       try {
         unlinkSync(file);
