@@ -64,7 +64,7 @@ import { raw } from "@vincle/core";
 
 Which is the better design is a real argument. What this page settles is that a
 benchmark comparing the two defaults is not comparing the same work: see
-[below](#reading-the-kitajs-column).
+[below](#reading-the-kitajs-results).
 
 ## Attribute names are a list, not a rule
 
@@ -102,13 +102,13 @@ pages per second; time per page derives from that rounded figure.
 
 <div data-benchmark-chart="throughput">
 
-| Renderer                   |    Pages/s | Time/page |
-| -------------------------- | ---------: | --------: |
-| `@kitajs/html`             | 2,776 ± 46 |  0.360 ms |
-| `@vincle/core` (tree walk) | 1,625 ± 73 |  0.615 ms |
-| `preact-render-to-string`  | 1,061 ± 16 |  0.943 ms |
-| `react-dom/server`         |   911 ± 28 |  1.098 ms |
-| `hono/jsx`                 |   509 ± 14 |  1.965 ms |
+| Renderer                  |    Pages/s | Time/page |
+| ------------------------- | ---------: | --------: |
+| `@kitajs/html`            | 2,567 ± 33 |  0.389 ms |
+| `@vincle/core`            | 1,277 ± 40 |  0.783 ms |
+| `preact-render-to-string` |   948 ± 23 |  1.054 ms |
+| `react-dom/server`        |   771 ± 27 |  1.296 ms |
+| `hono/jsx`                |   401 ± 14 |  2.496 ms |
 
 </div>
 
@@ -117,18 +117,20 @@ depend on hardware; the relative results below compare better across machines.
 
 ### Throughput across workloads
 
-Each ratio compares Vincle’s throughput with the named renderer. **Above 1×
-means Vincle is faster; below 1× means Vincle is slower.** For example, 1.50×
-means 50% higher throughput. The charts show these differences on a shared
-scale, rounded to whole percentages.
+Each chart shows the throughput of every renderer as a percentage of Vincle’s on
+that workload, so Vincle is always 100%. **Higher is better.** A bar longer
+than Vincle’s means that renderer is faster. The scale runs from zero to the
+fastest renderer of each workload. The data table gives the exact ratios of
+Vincle’s throughput to each renderer’s: above 1× Vincle is faster, below 1× it
+is slower, and 1.50× means 50% higher throughput.
 
 <div data-benchmark-chart="ratios">
 
 | Case        | vs `@kitajs/html` |  vs `preact` |   vs `react` | vs `hono/jsx` |
 | ----------- | ----------------: | -----------: | -----------: | ------------: |
-| `text`      |      0.39× ± 0.02 | 1.34× ± 0.05 | 3.82× ± 0.37 |  5.02× ± 0.29 |
-| `stack`     |      0.40× ± 0.01 | 1.40× ± 0.06 | 1.50× ± 0.06 |  1.64× ± 0.10 |
-| `realworld` |      0.59× ± 0.03 | 1.53× ± 0.07 | 1.78× ± 0.09 |  3.19× ± 0.10 |
+| `text`      |      0.34× ± 0.04 | 1.26× ± 0.06 | 4.08× ± 0.62 |  5.45× ± 0.23 |
+| `stack`     |      0.45× ± 0.03 | 1.48× ± 0.13 | 1.58× ± 0.09 |  1.84× ± 0.14 |
+| `realworld` |      0.50× ± 0.02 | 1.35× ± 0.06 | 1.66× ± 0.10 |  3.19× ± 0.19 |
 
 </div>
 
@@ -144,27 +146,24 @@ created before timing.
 
 <div data-benchmark-snapshot="tree">
 
-Tree-rendering snapshot: 15 December 2026, Bun 1.4.5, eight fresh
-processes per workload.
+Tree-rendering snapshot: linux (Intel(R) Xeon(R) 6975P-C, 4 vCPU, 15 GiB RAM, x64), Bun 1.4.5, 8 fresh processes per workload. Packages: `@vincle/core` 0.11.0, `@kitajs/html` 5.0.0-next.4, `preact` 11.3.0, `preact-render-to-string` 6.8.4, `react` 19.3.1, `react-dom` 19.3.1, `hono` 5.0.3.
 
 </div>
 
-### Reading the kitajs column
-
-Two differences compound in that column.
+### Reading the KitaJS results
 
 **It renders a different string.** `realworld` contains no character needing an
 escape, so the results there compare the same output. On any input carrying `&`
 or `<`, Vincle is doing work kitajs is not.
 
-**It uses a different architecture.** `@kitajs/html` returns a string
-immediately; Vincle builds a tree, then walks it. That tree is a cost Vincle
-chose, and every page rendered without precompilation pays it.
+**Without precompilation, `@kitajs/html` renders more pages per second.** That
+holds on all three workloads above, where Vincle runs its plain `jsx()` path.
 
-Vincle also has a [precompile transform](/integration/precompile). The separate
-100-row list benchmark checks that precompiled Vincle and both kitajs escaping
-routes produce byte-identical HTML. The default kitajs path does less work and
-is included as a reference, not as an equivalent workload.
+Vincle also has a [precompile transform](/integration/precompile), which the
+tree benchmark does not use. If you can precompile, read the separate 100-row
+list benchmark below: it checks that precompiled Vincle and both kitajs escaping
+routes produce byte-identical HTML, then times them. The default kitajs path does
+less work and is included as a reference, not as an equivalent workload.
 
 The timings are in microseconds (µs) for both runtimes. **Lower is better.**
 
@@ -172,18 +171,16 @@ The timings are in microseconds (µs) for both runtimes. **Lower is better.**
 
 | Renderer                      |      Bun |     Node | Output    |
 | ----------------------------- | -------: | -------: | --------- |
-| `@vincle/core` (precompile)   |  7.38 µs | 10.11 µs | Escaped   |
-| `@kitajs/html` (`escapeHtml`) | 10.76 µs | 20.34 µs | Escaped   |
-| `@kitajs/html` (`safe`)       | 11.09 µs | 20.54 µs | Escaped   |
-| `@kitajs/html` (default)      |  7.77 µs | 10.82 µs | Unescaped |
+| `@vincle/core` (precompile)   |  6.90 µs | 14.19 µs | Escaped   |
+| `@kitajs/html` (`escapeHtml`) | 13.99 µs | 23.73 µs | Escaped   |
+| `@kitajs/html` (`safe`)       | 18.12 µs | 25.02 µs | Escaped   |
+| `@kitajs/html` (default)      | 10.40 µs | 10.06 µs | Unescaped |
 
 </div>
 
 <div data-benchmark-snapshot="precompile">
 
-Precompiled list snapshot: 15 December 2026, Bun 1.4.5, Node
-24.16.0. Each figure is the median of seven fresh processes per renderer.
-Escaped output: 6,302 bytes; unescaped output: 5,602 bytes.
+Precompiled list snapshot: linux (Intel(R) Xeon(R) 6975P-C, 4 vCPU, 15 GiB RAM, x64), Bun 1.4.5, Node 22.23.5. Packages: `@vincle/core` 0.11.0 and `@kitajs/html` 5.0.0-next.4. Each figure is the median of 7 fresh processes per renderer. Escaped output: 6,302 bytes; unescaped output: 5,602 bytes.
 
 </div>
 

@@ -1,8 +1,9 @@
+import { raw } from "@vincle/core";
 import { describe, it, expect } from "bun:test";
 
 import { NativeAdapter, HtmxAdapter } from "./adapters/index.js";
 import { serve, negotiateFetch, negotiateHtmx } from "./http.js";
-import { Defer } from "./index.js";
+import { Defer, renderToEventStream, renderToStream } from "./index.js";
 
 describe("HTTP negotiation (decoupled from the adapter)", () => {
   for (const source of ["request", "options"] as const) {
@@ -48,6 +49,74 @@ describe("HTTP negotiation (decoupled from the adapter)", () => {
     expect(await res.text()).toBe("");
     expect(rendered).toBe(false);
   });
+
+  for (const transport of ["html", "sse"] as const) {
+    it(`serve sends the same UTF-8 chunks and framing as the ${transport} string stream`, async () => {
+      const page = () => (
+        <html>
+          <body>
+            <p>Shell: café 🐈</p>
+            <Defer target="patch" fallback={<p>En attente</p>}>
+              <p>Patch: 漢字 🧩</p>
+            </Defer>
+            {raw("\uD800")}
+          </body>
+        </html>
+      );
+      // Force the patch to begin with a low surrogate while the shell ends
+      // in a high surrogate. The wire separator must keep them apart.
+      const adapter: typeof HtmxAdapter = {
+        ...HtmxAdapter,
+        Patch: ({ children }) => (
+          <>
+            {raw("\uDC00")}
+            {children}
+          </>
+        ),
+      };
+      const render = transport === "sse" ? renderToEventStream : renderToStream;
+      const [inspect, reference] = render(page, adapter).tee();
+      const chunks = await Array.fromAsync(inspect);
+      expect(chunks[0]).toEndWith(transport === "html" ? "\uD800" : "\uD800\n\n");
+      expect(chunks[1]).toStartWith(transport === "html" ? "\n\uDC00" : "data: \uDC00");
+      const expected = await new Response(reference.pipeThrough(new TextEncoderStream())).bytes();
+      const actual = await serve(new Request("http://localhost"), page, adapter, { transport });
+      expect(await actual.bytes()).toEqual(expected);
+    });
+  }
+
+  it("response and shell arrive before a blocked fragment; cancelling the reader reaches it", async () => {
+    const shell = Promise.withResolvers<void>();
+    const fragment = Promise.withResolvers<AbortSignal>();
+    async function Page() {
+      await shell.promise;
+      return (
+        <main>
+          <Defer fallback={<p>Shell ready</p>}>
+            {(signal) => {
+              fragment.resolve(signal);
+              return new Promise<never>(() => {});
+            }}
+          </Defer>
+        </main>
+      );
+    }
+    const res = await serve(new Request("http://localhost"), () => <Page />, HtmxAdapter);
+    const reader = res.body!.getReader();
+    try {
+      shell.resolve();
+      const first = await reader.read();
+      expect(new TextDecoder().decode(first.value)).toEndWith("<p>Shell ready</p></div></main>");
+      const signal = await fragment.promise;
+      const reason = new Error("client disconnected");
+      await reader.cancel(reason);
+      expect(signal.aborted).toBe(true);
+      expect(signal.reason).toBe(reason);
+    } finally {
+      await reader.cancel();
+      reader.releaseLock();
+    }
+  }, 1000);
 
   it("negotiateHtmx reads HX-Target and sets Vary", () => {
     const n = negotiateHtmx(new Request("http://localhost", { headers: { "HX-Target": "my-id" } }));
