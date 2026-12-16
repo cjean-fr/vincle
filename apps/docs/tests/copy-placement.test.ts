@@ -32,7 +32,9 @@ it("the shared stylesheet places the button the same way for every block", async
   // The code area is always at least as tall as the button plus its margins,
   // and the button anchors to the pre's own grid row, so it sits below any
   // caption or terminal bar.
-  expect(css).toContain("--docs-copy-size: calc(var(--docs-code-line-size) * 1.08)");
+  expect(css).toContain("--docs-copy-size: 2rem;");
+  expect(css).toContain("width: var(--docs-copy-size);");
+  expect(css).toContain("height: var(--docs-copy-size);");
   expect(css).toContain("padding: var(--docs-code-padding-block) 1.25rem");
   expect(css).toContain(
     "var(--docs-code-padding-block) + (var(--docs-code-line-size) - var(--docs-copy-size)) / 2",
