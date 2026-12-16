@@ -238,23 +238,7 @@ export function renderToStream(
   adapter: StreamingAdapter,
   opts?: FlowOptions & { mode?: RenderMode },
 ): ReadableStream<string> {
-  assertStreamInput("renderToStream", adapter, opts);
-  if (adapter.capabilities.streaming !== true) {
-    throw vincleError(
-      "[vincle/flow] renderToStream(): this adapter does not stream: capabilities.streaming is false, " +
-        "so it can only produce static output. Use renderToStatic() with this adapter, or pass a " +
-        "streaming adapter (TurboAdapter, NativeAdapter, HtmxAdapter, WebPlatformAdapter).",
-      ERR_FLOW_NO_STREAMING,
-    );
-  }
-  return createStream<string>(
-    async (emit, signal) => {
-      const encoder = encodeWith(adapter, emit);
-      await runSequence(encoder.write, signal, node, adapter, opts ?? {});
-      await encoder.flush();
-    },
-    { signal: opts?.signal },
-  );
+  return renderEncodedStream<string>(node, adapter, opts, false, (emit) => emit);
 }
 
 /**
@@ -272,26 +256,59 @@ export function renderToEventStream(
   adapter: StreamingAdapter,
   opts?: FlowOptions & { mode?: RenderMode },
 ): ReadableStream<string> {
-  assertStreamInput("renderToEventStream", adapter, opts);
+  return renderEncodedStream<string>(node, adapter, opts, true, (emit) => emit);
+}
+
+export function renderToByteStream(
+  node: () => JSX.Element,
+  adapter: StreamingAdapter,
+  opts: FlowOptions & { mode?: RenderMode },
+  sse: boolean,
+): ReadableStream<Uint8Array<ArrayBuffer>> {
+  const encoder = new TextEncoder();
+  // HTML has one shell write, then newline-delimited writes. SSE writes end
+  // in a blank line. A surrogate pair cannot cross either framing boundary.
+  return renderEncodedStream<Uint8Array<ArrayBuffer>>(
+    node,
+    adapter,
+    opts,
+    sse,
+    (emit) => (html) => emit(encoder.encode(html)),
+  );
+}
+
+function renderEncodedStream<T>(
+  node: () => JSX.Element,
+  adapter: StreamingAdapter,
+  opts: (FlowOptions & { mode?: RenderMode }) | undefined,
+  sse: boolean,
+  sink: (emit: (value: T) => Promise<void>) => (html: string) => Promise<void>,
+): ReadableStream<T> {
+  const source = sse ? "renderToEventStream" : "renderToStream";
+  assertStreamInput(source, adapter, opts);
   if (adapter.capabilities.streaming !== true) {
     throw vincleError(
-      "[vincle/flow] renderToEventStream(): this adapter does not stream: capabilities.streaming is false, " +
+      `[vincle/flow] ${source}(): this adapter does not stream: capabilities.streaming is false, ` +
         "so it can only produce static output. Use renderToStatic() with this adapter, or pass a " +
         "streaming adapter (TurboAdapter, NativeAdapter, HtmxAdapter, WebPlatformAdapter).",
       ERR_FLOW_NO_STREAMING,
     );
   }
-  return createStream<string>(
+  return createStream<T>(
     async (emit, signal) => {
-      const encoder = encodeWith(adapter, async (html) => {
-        // `encodeWith` pads with newlines for the HTML wire; an event needs none.
-        const chunk = html.trim();
-        if (chunk !== "") await emit(sseEvent(chunk));
-      });
+      const write = sink(emit);
+      const encoder = encodeWith(
+        adapter,
+        sse
+          ? (html) => {
+              // The HTML wire pads with newlines; an SSE event needs none.
+              const chunk = html.trim();
+              return chunk === "" ? Promise.resolve() : write(sseEvent(chunk));
+            }
+          : write,
+      );
       await runSequence(
-        async (ev) => {
-          if (ev.type !== "close") await encoder.write(ev);
-        },
+        sse ? (ev) => (ev.type === "close" ? Promise.resolve() : encoder.write(ev)) : encoder.write,
         signal,
         node,
         adapter,

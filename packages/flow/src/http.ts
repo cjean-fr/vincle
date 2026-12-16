@@ -2,7 +2,7 @@ import type { JSX } from "@vincle/core";
 
 import type { FlowOptions, Negotiate, Negotiation, RenderMode, StreamingAdapter } from "./types.js";
 
-import { renderToEventStream, renderToStream } from "./render.js";
+import { renderToByteStream } from "./render.js";
 
 export type { Negotiate, Negotiation } from "./types.js";
 
@@ -70,11 +70,16 @@ export async function serve(
 ): Promise<Response> {
   const negotiation = opts?.negotiate?.(req) ?? {};
   const sse = (opts?.transport ?? negotiation.transport) === "sse";
-  const body = (sse ? renderToEventStream : renderToStream)(() => page(negotiation), adapter, {
-    ...opts,
-    signal: opts?.signal ? AbortSignal.any([req.signal, opts.signal]) : req.signal,
-    mode: opts?.mode ?? negotiation.mode,
-  }).pipeThrough(new TextEncoderStream());
+  const body = renderToByteStream(
+    () => page(negotiation),
+    adapter,
+    {
+      ...opts,
+      signal: opts?.signal ? AbortSignal.any([req.signal, opts.signal]) : req.signal,
+      mode: opts?.mode ?? negotiation.mode,
+    },
+    sse,
+  );
   const headers = mergeHeaders(
     sse
       ? { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" }
