@@ -6,7 +6,7 @@ import { format } from "oxfmt";
 const cases = ["text", "stack", "realworld"];
 const renderers = [
   { name: "@kitajs/html", label: "`@kitajs/html`", ratioLabel: "`@kitajs/html`" },
-  { name: "@vincle/core", label: "`@vincle/core` (tree walk)", ratioLabel: null },
+  { name: "@vincle/core", label: "`@vincle/core`", ratioLabel: null },
   { name: "preact (render)", label: "`preact-render-to-string`", ratioLabel: "`preact`" },
   { name: "react (renderToStaticMarkup)", label: "`react-dom/server`", ratioLabel: "`react`" },
   { name: "hono/jsx (toString)", label: "`hono/jsx`", ratioLabel: "`hono/jsx`" },
@@ -25,8 +25,9 @@ type Tree = {
   environments: {
     bun: {
       runtime: { version: string };
-      host: { platform: string; cpu: string; arch: string };
+      host: { platform: string; cpu: string; cores: number; memoryGiB: number; arch: string };
       dependencies: Record<string, string>;
+      core: { version: string };
     };
   };
   entries: {
@@ -79,18 +80,17 @@ function metadata(value: string | undefined, label: string) {
   return value;
 }
 
-const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
 const count = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 export async function refresh(source: string, tree: Tree, list: List) {
   const env = tree.environments.bun;
-  const revision = metadata(tree.repository.head, "Git revision").slice(0, 8);
-  const core = `Core at \`${revision}\`${tree.repository.coreDirty ? " (with local Core changes)" : ""}`;
-  const host = `${metadata(env.host.platform, "OS")} (${metadata(env.host.cpu, "CPU")}, ${metadata(env.host.arch, "architecture")})`;
+  const core = tree.repository.coreDirty ? "with local Core changes, " : "";
+  const host = `${metadata(env.host.platform, "OS")} (${metadata(env.host.cpu, "CPU")}, ${number(env.host.cores, "CPU cores")} vCPU, ${number(env.host.memoryGiB, "RAM")} GiB RAM, ${metadata(env.host.arch, "architecture")})`;
   const bun = metadata(env.runtime.version, "Bun version");
   if (bun !== list.runtimes.bun) throw new Error("The Bun version changed between benchmarks");
   const node = metadata(list.runtimes.node, "Node version").replace(/^v/, "");
-  const dep = (name: string) => `\`${name}\` ${metadata(env.dependencies[name], name)}`;
+  const dep = (name: string) =>
+    `\`${name}\` ${metadata(name === "@vincle/core" ? env.core.version : env.dependencies[name], name)}`;
   const get = (workload: string, name: string) => {
     const matches = tree.entries.filter(
       (row) => row.engine === "bun" && row.case === workload && row.name === name,
@@ -157,13 +157,13 @@ export async function refresh(source: string, tree: Tree, list: List) {
     source,
     "data-benchmark-snapshot",
     "tree",
-    `Tree-rendering snapshot: ${date.format(new Date(tree.recordedAt))} (UTC), ${core}, ${host}, Bun ${bun}, ${tree.runs} fresh processes per workload. Competitors: ${["@kitajs/html", "preact", "preact-render-to-string", "react", "react-dom", "hono"].map(dep).join(", ")}.`,
+    `Tree-rendering snapshot: ${core}${host}, Bun ${bun}, ${tree.runs} fresh processes per workload. Packages: ${["@vincle/core", "@kitajs/html", "preact", "preact-render-to-string", "react", "react-dom", "hono"].map(dep).join(", ")}.`,
   );
   return replaceBlock(
     source,
     "data-benchmark-snapshot",
     "precompile",
-    `Precompiled list snapshot: ${date.format(new Date(list.recordedAt))} (UTC), ${core}, ${host}, Bun ${bun}, Node ${node}, ${dep("@kitajs/html")}. Each figure is the median of ${list.runs} fresh processes per renderer. Escaped output: ${count.format(escaped)} bytes; unescaped output: ${count.format(unescaped)} bytes.`,
+    `Precompiled list snapshot: ${core}${host}, Bun ${bun}, Node ${node}. Packages: ${dep("@vincle/core")} and ${dep("@kitajs/html")}. Each figure is the median of ${list.runs} fresh processes per renderer. Escaped output: ${count.format(escaped)} bytes; unescaped output: ${count.format(unescaped)} bytes.`,
   );
 }
 
