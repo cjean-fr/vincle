@@ -54,17 +54,20 @@ export function SearchDialog() {
           </kbd>
         </div>
 
-        <p
+        <output
           id="search-status"
-          role="status"
-          class="docs-search-status px-4 py-6 text-center text-sm text-[var(--docs-color-text-secondary)]"
+          class="docs-search-status block px-4 py-6 text-center text-sm text-[var(--docs-color-text-secondary)]"
         >
           {t("loading")}
-        </p>
+        </output>
 
+        {/* The listbox is completed at runtime: search.ts appends li[role="option"]
+            items and drives aria-selected from the keyboard. A native select
+            cannot render the rich result rows. */}
         <ul
           id="search-results"
           class="docs-search-results m-0 max-h-[60vh] space-y-0.5 overflow-y-auto p-2"
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role, jsx-a11y/prefer-tag-over-role
           role="listbox"
           aria-label={t("searchResults")}
         ></ul>

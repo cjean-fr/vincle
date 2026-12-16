@@ -1,5 +1,5 @@
 {
-  "plugins": ["typescript", "unicorn", "oxc"],
+  "plugins": ["typescript", "unicorn", "oxc", "jsx-a11y"],
   "jsPlugins": ["./packages/eslint-plugin/dist/index.js"],
   "categories": {
     "correctness": "error",
@@ -63,7 +63,9 @@
               }
             ]
           }
-        ]
+        ],
+        "jsx-a11y/html-has-lang": "off",
+        "jsx-a11y/lang": "off"
       }
     },
     {
@@ -83,7 +85,18 @@
       "files": ["packages/core/type-contract.tsx", "packages/core/jsx-contract.tsx"],
       "rules": {
         "@vincle/no-unsafe-event-handlers": "off",
-        "@vincle/no-refs": "off"
+        "@vincle/no-refs": "off",
+        "jsx-a11y/alt-text": "off",
+        "jsx-a11y/anchor-is-valid": "off",
+        "jsx-a11y/aria-proptypes": "off",
+        "jsx-a11y/autocomplete-valid": "off",
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/control-has-associated-label": "off",
+        "jsx-a11y/label-has-associated-control": "off",
+        "jsx-a11y/no-autofocus": "off",
+        "jsx-a11y/no-noninteractive-tabindex": "off",
+        "jsx-a11y/no-static-element-interactions": "off",
+        "jsx-a11y/tabindex-no-positive": "off"
       }
     }
   ],
