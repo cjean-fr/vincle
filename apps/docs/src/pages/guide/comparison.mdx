@@ -73,6 +73,8 @@ are camelCase in the specification, `stroke-width` and `clip-path` are
 hyphenated. No transformation separates them: only a list does. Given
 `<svg viewBox="0 0 24 24" strokeWidth={2} clipPath="url(#a)" />`:
 
+<div class="docs-svg-output">
+
 | Renderer                  | Output                                                                 |
 | ------------------------- | ---------------------------------------------------------------------- |
 | `@vincle/core`            | `<svg viewBox="0 0 24 24" stroke-width="2" clip-path="url(#a)"></svg>` |
@@ -80,6 +82,8 @@ hyphenated. No transformation separates them: only a list does. Given
 | `hono/jsx`                | `<svg viewBox="0 0 24 24" stroke-width="2" clip-path="url(#a)"></svg>` |
 | `preact-render-to-string` | `<svg viewBox="0 0 24 24" strokeWidth="2" clipPath="url(#a)"></svg>`   |
 | `@kitajs/html`            | `<svg viewBox="0 0 24 24" strokeWidth="2" clipPath="url(#a)"></svg>`   |
+
+</div>
 
 Neither convention is a defect. `@kitajs/html` and Preact pass attribute names
 through, so you write the name the markup carries. Vincle, React and Hono accept
@@ -91,6 +95,15 @@ no warning, and `@kitajs/html`'s types accept both spellings. JSX written agains
 `@types/react`, icon sets included, uses camelCase throughout.
 
 ## Performance
+
+<div class="docs-performance-summary">
+
+**At a glance.** Vincle's tree renderer outperforms React, Preact and Hono on all
+three workloads, but trails KitaJS's default path. In the separate 100-row list
+test, precompiled Vincle renders the same escaped HTML faster than both KitaJS
+escaping paths on Bun and Node.
+
+</div>
 
 ### Throughput and time per page
 
@@ -112,8 +125,10 @@ pages per second; time per page derives from that rounded figure.
 
 </div>
 
-These are in-process rendering costs, not HTTP request latency. Absolute times
-depend on hardware; the relative results below compare better across machines.
+These are in-process rendering costs, not HTTP request latency. For a
+server-rendered order history, they cover turning orders into HTML, not fetching
+the orders or sending the response. Absolute times depend on hardware; the
+relative results below compare better across machines.
 
 ### Throughput across workloads
 
