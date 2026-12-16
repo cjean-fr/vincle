@@ -63,7 +63,11 @@ test("a failed fuzz job reaches triage with the same seed window and a usable re
   expect(workflow.env.VINCLE_FUZZ_OFFSET).toBe("${{ github.run_id }}");
   expect(workflow.env.VINCLE_FUZZ_SEEDS).toBeUndefined();
   expect(triage.needs).toContain("fuzz");
-  expect(triage.if).toBe("always()");
+  expect(triage.needs).toContain("gate");
+  // always(): triage must run even when fuzz failed. The gate clause keeps
+  // the duplicate schedule (the offset that is not 03:07 in Paris) from
+  // triaging a run where every test job was skipped.
+  expect(triage.if).toBe("always() && needs.gate.outputs.proceed == 'true'");
   expect(fuzz.steps.find((step: any) => step.uses?.startsWith("actions/upload-artifact")).if).toBe(
     "always()",
   );
