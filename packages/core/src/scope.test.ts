@@ -46,7 +46,7 @@ describe("Scope", () => {
     it("propagates through async continuations", async () => {
       await Scope.with(async () => {
         Scope.set(UserToken, { name: "Bob" });
-        await new Promise((r) => setTimeout(r, 5));
+        await Promise.resolve();
         expect(Scope.get(UserToken).name).toBe("Bob");
       });
     });
@@ -82,7 +82,7 @@ describe("Scope", () => {
       const results = await Promise.all([
         Scope.with(async () => {
           Scope.set(UserToken, { name: "A" });
-          await new Promise((r) => setTimeout(r, 10));
+          await Promise.resolve();
           return Scope.get(UserToken).name;
         }),
         Scope.with(async () => {
@@ -252,7 +252,7 @@ describe("Scope", () => {
       const ctx: ScopeMap = new Map();
 
       const result = await store.run(ctx, async () => {
-        await new Promise((r) => setTimeout(r, 5));
+        await Promise.resolve();
         // That's the whole point: after the await, the scope is still there.
         return store.getStore();
       });
@@ -276,7 +276,7 @@ describe("Scope", () => {
 
     it("refuses two overlapping scopes rather than mixing them", async () => {
       const store = new SyncContextStore();
-      const first = store.run(new Map(), () => new Promise((r) => setTimeout(r, 10)));
+      const first = store.run(new Map(), () => Promise.resolve());
 
       // The first scope is still in flight: there's no way to tell whether
       // this one is a nested child or a second request. So it's refused.

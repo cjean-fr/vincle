@@ -167,7 +167,7 @@ describe("deduplication happens at render time, in document order", () => {
         <div>
           <Style name="slow">
             {async () => {
-              await new Promise((r) => setTimeout(r, 5));
+              await Promise.resolve();
               return ".slow { }";
             }}
           </Style>
@@ -188,7 +188,7 @@ describe("deduplication happens at render time, in document order", () => {
       const KEY = Scope.key<string>("asset-position");
       Scope.set(KEY, "page");
       const Early = async () => {
-        await new Promise((r) => setTimeout(r, 10));
+        await Promise.resolve();
         return (
           <Locale.Provider value="de">
             <Style name="x">{() => `${useContext(Locale)}:${Scope.get(KEY)}`}</Style>
@@ -211,7 +211,7 @@ describe("deduplication happens at render time, in document order", () => {
       // Concurrent siblings reach the two claims in completion order: the
       // late sibling claims first. The early one must still win.
       const Early = async () => {
-        await new Promise((r) => setTimeout(r, 10));
+        await Promise.resolve();
         return <Style name="x">{".early { }"}</Style>;
       };
       const Late = () => <Style name="x">{".late { }"}</Style>;

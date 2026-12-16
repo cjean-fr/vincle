@@ -169,9 +169,10 @@ describe("renderToFlowEvents", () => {
 
   it("cancels a stream mid-flight between fragments", async () => {
     const ac = new AbortController();
+    const second = Promise.withResolvers<void>();
     async function* items(): AsyncGenerator<VNode, void, undefined> {
       yield (<li>a</li>) as VNode;
-      await Bun.sleep(50);
+      await second.promise;
       yield (<li>b</li>) as VNode;
     }
     const stream = renderToFlowEvents(
@@ -189,11 +190,16 @@ describe("renderToFlowEvents", () => {
       { signal: ac.signal },
     );
     const reader = stream.getReader();
-    await reader.read(); // shell
-    expect((await reader.read()).value?.type).toBe("fragment");
-    ac.abort();
-    expect((await reader.read()).done).toBe(true);
-    reader.releaseLock();
+    try {
+      await reader.read(); // shell
+      expect((await reader.read()).value?.type).toBe("fragment");
+      ac.abort();
+      expect((await reader.read()).done).toBe(true);
+    } finally {
+      ac.abort();
+      second.resolve();
+      reader.releaseLock();
+    }
   });
 });
 
@@ -530,7 +536,9 @@ describe("shell buffering", () => {
 
   it("waits for the whole document before emitting the shell", async () => {
     const g = gate();
+    const started = Promise.withResolvers<void>();
     const Slow = async () => {
+      started.resolve();
       await g.promise;
       return <p>late</p>;
     };
@@ -549,17 +557,19 @@ describe("shell buffering", () => {
       TurboAdapter,
     ).getReader();
 
-    // Nothing reaches the wire while the body is pending: the shell is not
-    // split at suspension points anymore.
-    const pending = reader.read();
-    const race = await Promise.race([
-      pending.then(() => "event"),
-      new Promise((resolve) => setTimeout(() => resolve("tick"), 50)),
-    ]);
-    expect(race).toBe("tick");
-
-    g.open();
-    // The in-flight read resolves first: it is the one that raced the tick.
+    let emitted = false;
+    const pending = reader.read().then((result) => {
+      emitted = true;
+      return result;
+    });
+    try {
+      await started.promise;
+      // Drain runnable continuations while the body is still held by the gate.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(emitted).toBe(false);
+    } finally {
+      g.open();
+    }
     const events: FlowEvent[] = [];
     const first = await pending;
     if (!first.done) events.push(first.value);

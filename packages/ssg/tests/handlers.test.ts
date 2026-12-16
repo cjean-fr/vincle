@@ -71,23 +71,45 @@ test("bounded discovery drains in-flight handler loads after failure", () =>
     let active = 0;
     let maximum = 0;
     const started: string[] = [];
+    const firstPair = Promise.withResolvers<void>();
+    const releaseB = Promise.withResolvers<void>();
     const handler: PageHandler = {
       name: "test",
       async load({ file }) {
         started.push(path.basename(file));
         maximum = Math.max(maximum, ++active);
+        if (started.length === 2) firstPair.resolve();
         try {
-          await new Promise((resolve) => setTimeout(resolve, file.endsWith("a.txt") ? 1 : 15));
-          if (file.endsWith("a.txt")) throw new Error("broken source");
+          if (file.endsWith("a.txt")) {
+            await firstPair.promise;
+            throw new Error("broken source");
+          }
+          await releaseB.promise;
           return { render: () => ({ path: "result.txt", content: file }) };
         } finally {
           active--;
         }
       },
     };
-    await expect(
-      discoverPages({ src, handlers: { ".txt": handler }, concurrency: 2 }),
-    ).rejects.toThrow("broken source");
+    let settled = false;
+    const result = discoverPages({ src, handlers: { ".txt": handler }, concurrency: 2 });
+    void result.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    try {
+      await firstPair.promise;
+      // Let discovery see the rejection while b.txt is still held.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(settled).toBe(false);
+    } finally {
+      releaseB.resolve();
+    }
+    await expect(result).rejects.toThrow("broken source");
     expect(maximum).toBe(2);
     expect(active).toBe(0);
     expect(started).toEqual(["a.txt", "b.txt"]);

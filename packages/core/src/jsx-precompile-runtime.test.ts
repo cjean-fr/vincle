@@ -579,41 +579,44 @@ describe("jsxEscape: promises and async iterables", () => {
     if (r instanceof VNode) throw new Error("unexpected VNode from jsxEscape");
     return r.value;
   };
-  const later = <T>(v: T, ms = 1): Promise<T> =>
-    new Promise((resolve) => setTimeout(() => resolve(v), ms));
 
   test("a promise is awaited and its result escaped", async () => {
-    expect(await value(later("a & b"))).toBe("a &amp; b");
-    expect(await value(later(raw("<b>x</b>")))).toBe("<b>x</b>");
+    expect(await value(Promise.resolve("a & b"))).toBe("a &amp; b");
+    expect(await value(Promise.resolve(raw("<b>x</b>")))).toBe("<b>x</b>");
   });
 
   test("a promise of a promise is flattened", async () => {
-    expect(await value(later(later("deep")))).toBe("deep");
+    expect(await value(Promise.resolve().then(() => Promise.resolve("deep")))).toBe("deep");
   });
 
   test("a promise of an array is escaped item by item", async () => {
-    expect(await value(later(["<", "a"]))).toBe("&lt;a");
+    expect(await value(Promise.resolve(["<", "a"]))).toBe("&lt;a");
   });
 
   // The bail-to-async path: everything before the first promise is already final
   // text and must survive verbatim, in order, however many promises follow.
   test("an array mixing sync and async keeps document order", async () => {
-    expect(await value(["a", later("b"), "c", later("d"), "e"])).toBe("abcde");
+    expect(await value(["a", Promise.resolve("b"), "c", Promise.resolve("d"), "e"])).toBe("abcde");
   });
 
   test("a promise in first position still keeps the tail", async () => {
-    expect(await value([later("a"), "b", "c"])).toBe("abc");
+    expect(await value([Promise.resolve("a"), "b", "c"])).toBe("abc");
   });
 
   test("a slow item does not overtake a fast one that follows it", async () => {
-    expect(await value([later("slow", 20), later("fast", 1)])).toBe("slowfast");
+    const slow = Promise.withResolvers<string>();
+    const fast = Promise.withResolvers<string>();
+    const rendered = value([slow.promise, fast.promise]);
+    fast.resolve("fast");
+    slow.resolve("slow");
+    expect(await rendered).toBe("slowfast");
   });
 
   test("an async iterable is drained in order", async () => {
     async function* gen() {
       yield "a";
-      yield await later("b");
-      yield ["c", later("d")];
+      yield await Promise.resolve("b");
+      yield ["c", Promise.resolve("d")];
       yield raw("<i>e</i>");
     }
     expect(await value(gen())).toBe("abcd<i>e</i>");
@@ -636,17 +639,17 @@ describe("jsxEscape: promises and async iterables", () => {
 
 describe("jsxTemplate: promise holes", () => {
   const value = async (v: RawString | PromiseLike<RawString>): Promise<string> => (await v).value;
-  const later = <T>(v: T, ms = 1): Promise<T> =>
-    new Promise((resolve) => setTimeout(() => resolve(v), ms));
 
   test("a promised hole is awaited, and the static parts stay put", async () => {
-    expect(await value(jsxTemplate`<p>${jsxEscape(later("x & y"))}</p>`)).toBe("<p>x &amp; y</p>");
+    expect(await value(jsxTemplate`<p>${jsxEscape(Promise.resolve("x & y"))}</p>`)).toBe(
+      "<p>x &amp; y</p>",
+    );
   });
 
   test("the prefix before the first promise is preserved verbatim", async () => {
     expect(
       await value(
-        jsxTemplate`<a ${jsxAttr("href", "/p")}>${jsxEscape("sync")}|${jsxEscape(later("async"))}</a>`,
+        jsxTemplate`<a ${jsxAttr("href", "/p")}>${jsxEscape("sync")}|${jsxEscape(Promise.resolve("async"))}</a>`,
       ),
     ).toBe('<a href="/p">sync|async</a>');
   });
@@ -654,19 +657,21 @@ describe("jsxTemplate: promise holes", () => {
   test("several promised holes interleave with their templates in order", async () => {
     expect(
       await value(
-        jsxTemplate`[${jsxEscape(later("1"))}|${jsxEscape(later("2"))}|${jsxEscape("3")}]`,
+        jsxTemplate`[${jsxEscape(Promise.resolve("1"))}|${jsxEscape(Promise.resolve("2"))}|${jsxEscape("3")}]`,
       ),
     ).toBe("[1|2|3]");
   });
 
   test("a promised attribute lands inside the tag", async () => {
-    expect(await value(jsxTemplate`<a ${jsxAttr("href", later("/late"))}>x</a>`)).toBe(
+    expect(await value(jsxTemplate`<a ${jsxAttr("href", Promise.resolve("/late"))}>x</a>`)).toBe(
       '<a href="/late">x</a>',
     );
   });
 
   test("a raw promise hole, not wrapped in jsxEscape: is awaited too", async () => {
-    expect(await value(jsxTemplate`<p>${later(raw("<b>x</b>"))}</p>`)).toBe("<p><b>x</b></p>");
+    expect(await value(jsxTemplate`<p>${Promise.resolve(raw("<b>x</b>"))}</p>`)).toBe(
+      "<p><b>x</b></p>",
+    );
   });
 
   test("a rejected hole rejects the template", async () => {
@@ -710,10 +715,8 @@ describe("jsxTemplate: VNode holes", () => {
   });
 
   test("an async component hole is awaited", async () => {
-    const later = <T>(v: T, ms = 1): Promise<T> =>
-      new Promise((resolve) => setTimeout(() => resolve(v), ms));
     const AsyncFoo = async () => {
-      await later(null, 1);
+      await Promise.resolve();
       return jsx("i", { children: "late" });
     };
     expect(await value(jsxTemplate`<div>${jsx(AsyncFoo, {})}</div>`)).toBe(
@@ -750,47 +753,41 @@ describe("jsxTemplate: VNode holes", () => {
   // right sibling: core shares the Scope and does not arbitrate it.
   test("component holes overlap once one suspends; output keeps document order", async () => {
     const KEY = Scope.key<string>("precompile-order");
-    const later = <T>(v: T, ms: number): Promise<T> =>
-      new Promise((resolve) => setTimeout(() => resolve(v), ms));
+    const read = Promise.withResolvers<void>();
     const Writer = async () => {
-      await later(null, 20);
+      await read.promise;
       Scope.set(KEY, "written");
       return "w";
     };
     const Reader = async () => {
-      await later(null, 1);
-      return Scope.get(KEY);
+      await Promise.resolve();
+      const observed = Scope.get(KEY);
+      read.resolve();
+      return observed;
     };
 
     const build = () => jsxTemplate`<div>${jsx(Writer, {})}${jsx(Reader, {})}</div>`;
 
-    const results = new Set<string>();
-    for (let i = 0; i < 5; i++) {
-      results.add(
-        await Scope.with(async () => {
-          Scope.set(KEY, "initial");
-          return value(build());
-        }),
-      );
-    }
-    // The reader outruns the awaited write every time, and the writer's text
-    // still lands in its own position.
-    expect(results.size).toBe(1);
-    expect([...results][0]).toBe("<div>winitial</div>");
+    const html = await Scope.with(() => {
+      Scope.set(KEY, "initial");
+      return value(build());
+    });
+    expect(html).toBe("<div>winitial</div>");
   });
 
   test("the same tree renders identically through precompile and tree walk", async () => {
     const KEY = Scope.key<string>("precompile-equivalence");
-    const later = <T>(v: T, ms: number): Promise<T> =>
-      new Promise((resolve) => setTimeout(() => resolve(v), ms));
+    let read = Promise.withResolvers<void>();
     const Writer = async () => {
-      await later(null, 20);
+      await read.promise;
       Scope.set(KEY, "w");
       return "W";
     };
     const Reader = async () => {
-      await later(null, 1);
-      return Scope.get(KEY);
+      await Promise.resolve();
+      const observed = Scope.get(KEY);
+      read.resolve();
+      return observed;
     };
 
     const viaPrecompile = () => jsxTemplate`<p>${jsx(Writer, {})}|${jsx(Reader, {})}</p>`;
@@ -800,16 +797,13 @@ describe("jsxTemplate: VNode holes", () => {
       Scope.set(KEY, "i");
       return value(viaPrecompile());
     });
+    read = Promise.withResolvers<void>();
     const b = await Scope.with(async () => {
       Scope.set(KEY, "i");
       return renderToString(viaTreeWalk());
     });
     expect(a).toBe(b);
-    // The reader (1 ms) outruns the writer's awaited `Scope.set` (20 ms) on
-    // both paths: concurrency changes what the channel delivers, never the
-    // parity between them. 20/1, not 2/1: when the event loop polls late,
-    // timers due in the same pass fire in scheduling order, and the writer
-    // is scheduled first - a 1 ms margin inverts the race under CI load.
+    // The reader releases the writer only after reading the initial value.
     expect(a).toBe("<p>W|i</p>");
   });
 });

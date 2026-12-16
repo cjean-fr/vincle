@@ -10,8 +10,6 @@ import { Defer, Slot, renderToStatic } from "../index.js";
 import { renderToStream } from "../render.js";
 import { collect } from "../test-utils.js";
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 describe("Defer: deferred content (placeholder always)", () => {
   it("generates distinct targets and patches each matching placeholder", async () => {
     const html = await collect(
@@ -119,7 +117,7 @@ describe("Defer: deferred content (placeholder always)", () => {
             <body>
               <Defer target="profile" fallback={<div class="skeleton">Loading...</div>}>
                 {async () => {
-                  await sleep(10);
+                  await Promise.resolve();
                   return <div>Profile Data</div>;
                 }}
               </Defer>

@@ -143,7 +143,7 @@ describe("tree context", () => {
 
   test("async readers and concurrent roots stay isolated", async () => {
     const AsyncReader = async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1));
+      await Promise.resolve();
       return jsx(Reader, {});
     };
     const render = (value: string) =>
@@ -156,15 +156,16 @@ describe("tree context", () => {
     // The left sibling suspends longer; the right sibling's Provider runs and
     // unwinds first. The left continuation must still read its own frame:
     // Provider state lives in ALS frame chains, not in shared mutable slots.
-    const later = <T>(v: T, ms: number): Promise<T> =>
-      new Promise((resolve) => setTimeout(() => resolve(v), ms));
+    const rightRead = Promise.withResolvers<void>();
     const SlowReader = async () => {
-      await later(null, 20);
+      await rightRead.promise;
       return jsx(Reader, {});
     };
     const FastReader = async () => {
-      await later(null, 1);
-      return jsx(Reader, {});
+      await Promise.resolve();
+      const value = Reader();
+      rightRead.resolve();
+      return value;
     };
     expect(
       await renderToString(
