@@ -56,7 +56,9 @@ describe("SSG build", () => {
       const disclosure = html
         .split(`<summary>Data table: ${label}</summary>`)[1]
         ?.split("</details>")[0];
-      expect(disclosure).toMatch(/role="region"[^>]+tabindex="0"><table aria-label=/);
+      expect(disclosure).toMatch(
+        /<section class="docs-table-wrapper" aria-label="Scroll [^"]+" tabindex="0"><table aria-label=/,
+      );
       expect(disclosure).toContain(`<table aria-label="${label}">`);
       expect(disclosure).toContain('scope="col"');
       expect(disclosure?.match(/scope="row"/g)).toHaveLength(rowCount);

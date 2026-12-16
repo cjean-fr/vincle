@@ -65,10 +65,9 @@ is the only mode.
         <td>Attribute values</td>
         <td>
           <code>&amp;</code> <code>&lt;</code> <code>&quot;</code>
-          <br />
-          <small>
+          <div class="text-[0.875em]">
             <code>&gt;</code> is deliberately skipped. It can't end a double-quoted value
-          </small>
+          </div>
         </td>
         <td>
           <code>escapeAttr</code>
@@ -77,20 +76,18 @@ is the only mode.
       <tr>
         <td>
           URL attributes
-          <br />
-          <small>
+          <div class="text-[0.875em]">
             <code>href</code>, <code>src</code>, <code>action</code>, <code>formaction</code>,{" "}
             <code>xlink:href</code>, <code>data</code>, <code>cite</code>, <code>poster</code>,{" "}
             <code>background</code>, <code>manifest</code> (and four more on SVG animation elements)
-          </small>
+          </div>
         </td>
         <td>
           Any scheme outside the allowlist replaced with <code>#blocked</code>
-          <br />
-          <small>
+          <div class="text-[0.875em]">
             Allowed: relative URLs, <code>http:</code>, <code>https:</code>, <code>mailto:</code>,{" "}
             <code>tel:</code>, <code>sms:</code>, image <code>data:</code>
-          </small>
+          </div>
         </td>
         <td>
           <code>isSafeScheme</code>
@@ -99,16 +96,16 @@ is the only mode.
       <tr>
         <td>
           Rawtext content
-          <br />
-          <small>
+          <div class="text-[0.875em]">
             (<code>script</code>, <code>style</code>)
-          </small>
+          </div>
         </td>
         <td>
           <code>\u003c/script&gt;</code> in <code>script</code>, <code>&lt;\/style&gt;</code> in{" "}
           <code>style</code>
-          <br />
-          <small>scripts escaped (unlike Preact), styles too (unlike React)</small>
+          <div class="text-[0.875em]">
+            scripts escaped (unlike Preact), styles too (unlike React)
+          </div>
         </td>
         <td>
           <code>escapeRawTagContent</code>

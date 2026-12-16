@@ -37,10 +37,7 @@ export function DrawerTabs() {
   if (currentTab === null && currentPage !== "/") return null;
 
   return (
-    <nav
-      class="docs-drawer-tabs grid auto-cols-fr grid-flow-col gap-1 rounded-lg bg-[var(--docs-color-surface)] p-1"
-      aria-label={t("sections")}
-    >
+    <div class="docs-drawer-tabs grid auto-cols-fr grid-flow-col gap-1 rounded-lg bg-[var(--docs-color-surface)] p-1">
       {resolvedTabs.map((tab) => {
         const current = currentTab !== null && tab.slug === currentTab.slug;
         return (
@@ -58,7 +55,7 @@ export function DrawerTabs() {
           </a>
         );
       })}
-    </nav>
+    </div>
   );
 }
 

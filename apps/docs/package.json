@@ -11,6 +11,7 @@
     "format": "oxfmt '**/*.{jsx,tsx,mdx}'",
     "test": "bun test",
     "check": "bun check",
+    "check:html": "html-validate \"dist/**/*.html\"",
     "indexnow": "bun scripts/indexnow.ts"
   },
   "dependencies": {
@@ -30,6 +31,7 @@
     "@takumi-rs/helpers": "^2.23.2",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
+    "html-validate": "11.29.0",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:"

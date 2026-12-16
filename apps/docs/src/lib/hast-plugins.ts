@@ -195,7 +195,6 @@ export const fenceTabs = defineHastPlugin({
                           properties: {
                             src: icon,
                             alt: "",
-                            "aria-hidden": "true",
                             width: 16,
                             height: 16,
                             className: ["docs-package-manager-icon"],

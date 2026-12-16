@@ -20,7 +20,7 @@ function Card({ title, children }: { title: string; children?: JSX.Element }) {
 
 function AgentCallout({ title, children }: { title: string; children?: JSX.Element }) {
   return (
-    <aside class="docs-agent-callout">
+    <aside class="docs-agent-callout" aria-label={title}>
       <p class="docs-agent-callout-title">{title}</p>
       {children}
     </aside>

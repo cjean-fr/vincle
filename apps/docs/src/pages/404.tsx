@@ -30,7 +30,7 @@ export default async function NotFound(context: PageContext) {
   });
   return Layout({
     children: (
-      <main class="docs-main mx-auto max-w-2xl py-16 text-center">
+      <div class="docs-main mx-auto max-w-2xl py-16 text-center">
         <h1 class="text-6xl font-bold text-gray-300 dark:text-gray-700">404</h1>
         <p class="mt-4 text-lg text-gray-600 dark:text-gray-400">{t("notFoundMessage")}</p>
         <a
@@ -39,7 +39,7 @@ export default async function NotFound(context: PageContext) {
         >
           {t("backHome")}
         </a>
-      </main>
+      </div>
     ),
   });
 }

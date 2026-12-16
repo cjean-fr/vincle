@@ -732,7 +732,7 @@
   font-variant-numeric: tabular-nums;
   transition: color var(--docs-transition-fast);
 }
-.docs-proof-list span {
+.docs-proof-list div {
   color: var(--docs-color-text-body);
   font-size: 0.8125rem;
   line-height: 1.55;
