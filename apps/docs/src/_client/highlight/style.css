@@ -18,7 +18,7 @@
   --docs-code-line-height: 1.7;
   --docs-code-line-size: calc(var(--docs-code-font-size) * var(--docs-code-line-height));
   --docs-code-padding-block: 1rem;
-  --docs-copy-size: calc(var(--docs-code-line-size) * 1.08);
+  --docs-copy-size: 2rem;
   /* The button and the first code line share a vertical center. */
   --docs-copy-top: calc(
     var(--docs-code-padding-block) + (var(--docs-code-line-size) - var(--docs-copy-size)) / 2
@@ -87,13 +87,12 @@
 .docs-code-block [data-docs-copy] {
   z-index: 1;
   margin: var(--docs-copy-top) var(--docs-copy-right);
-  /* Scale with a normal code line, with a little extra room around the icon. */
   width: var(--docs-copy-size);
   height: var(--docs-copy-size);
   display: grid;
   place-items: center;
-  border: 1px solid var(--docs-code-border);
-  border-radius: 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--docs-code-text) 33%, var(--docs-code-bg));
+  border-radius: 0.2rem;
   background: var(--docs-code-bg);
   color: var(--docs-code-text);
   cursor: pointer;
@@ -101,10 +100,14 @@
   pointer-events: none;
   transition: opacity 0.15s ease;
 }
+.dark .docs-code-block [data-docs-copy] {
+  border-color: color-mix(in srgb, var(--docs-code-text) 50%, var(--docs-code-bg));
+  background: color-mix(in srgb, var(--docs-code-text) 12%, var(--docs-code-bg));
+}
 .docs-code-block .docs-copy-icon {
-  width: 1.125rem;
-  height: 1.125rem;
-  stroke-width: 1.7;
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke-width: 1.5;
 }
 .docs-code-block [data-docs-copy][hidden] {
   display: none;
