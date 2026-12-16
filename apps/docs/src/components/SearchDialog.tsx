@@ -42,6 +42,12 @@ export function SearchDialog() {
             autoCapitalize="off"
             spellCheck={false}
             disabled
+            // ARIA combobox: search.ts keeps aria-expanded in sync with the
+            // listbox and points aria-activedescendant at the active option;
+            // DOM focus never leaves this input.
+            role="combobox"
+            aria-expanded="false"
+            aria-autocomplete="list"
             aria-label={t("searchQuery")}
             aria-controls="search-results"
             aria-describedby="search-status"
@@ -61,9 +67,11 @@ export function SearchDialog() {
           {t("loading")}
         </output>
 
-        {/* The listbox is completed at runtime: search.ts appends li[role="option"]
-            items and drives aria-selected from the keyboard. A native select
-            cannot render the rich result rows. */}
+        {/* The combobox's listbox is completed at runtime: search.ts appends
+            li[role="option"] items and drives aria-selected and
+            aria-activedescendant from the keyboard. A native select or
+            datalist cannot render the rich result rows, which is the one
+            thing these two rules cannot see. */}
         <ul
           id="search-results"
           class="docs-search-results m-0 max-h-[60vh] space-y-0.5 overflow-y-auto p-2"

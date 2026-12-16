@@ -39,7 +39,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function clearResults(): void {
     searchResults.replaceChildren();
     searchResults.classList.remove("active");
-    searchStatus.classList.remove("hidden");
+    searchStatus.classList.remove("hidden", "sr-only");
   }
 
   function loadIndex(): void {
@@ -95,7 +95,14 @@ document.addEventListener("DOMContentLoaded", () => {
     items.forEach((item, index) => {
       item.setAttribute("aria-selected", String(index === state.selected));
     });
-    if (state.selected >= 0) items[state.selected]?.scrollIntoView({ block: "nearest" });
+    // Combobox contract: focus stays in the input, the active option is
+    // named by aria-activedescendant, and the listbox is expanded exactly
+    // while results are on screen.
+    const active = state.selected >= 0 ? items[state.selected] : undefined;
+    if (active) searchInput.setAttribute("aria-activedescendant", active.id);
+    else searchInput.removeAttribute("aria-activedescendant");
+    searchInput.setAttribute("aria-expanded", String(state.phase === "open" && state.matches > 0));
+    if (active) active.scrollIntoView({ block: "nearest" });
   }
 
   function renderResults(state: SearchState): void {
@@ -126,7 +133,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     searchStatus.textContent = t("resultCount", { count: ranked.length });
-    searchStatus.classList.add("hidden");
+    // Visually replaced by the results, but kept in the accessibility tree:
+    // the <output> is what announces the count to a screen reader.
+    searchStatus.classList.add("sr-only");
     searchResults.replaceChildren(
       ...ranked.slice(0, MAX_RESULTS).map((hit, index) =>
         createResultItem({
@@ -187,6 +196,10 @@ document.addEventListener("DOMContentLoaded", () => {
     )
       renderResults(state);
     if (state.phase === "open") updateSelection(state);
+    else {
+      searchInput.setAttribute("aria-expanded", "false");
+      searchInput.removeAttribute("aria-activedescendant");
+    }
   }
 
   machine.subscribe(sync);
@@ -199,9 +212,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const state = machine.state;
     const items = searchResults.querySelectorAll<HTMLElement>("[data-index]");
     if (state.selected >= 0 && state.selected < items.length) {
-      const link = items[state.selected]!.querySelector<HTMLAnchorElement>("a");
-      if (link) {
-        location.href = link.href;
+      const url = items[state.selected]!.dataset["url"];
+      if (url) {
+        location.href = url;
         close();
       }
     }
@@ -221,19 +234,29 @@ document.addEventListener("DOMContentLoaded", () => {
     machine.send({ type: "open" });
   });
 
-  // Nothing is intercepted: the anchor carries the query and the page reads it.
-  // A modified click opens its tab or window, so the dialog stays put.
+  // Options carry no link (the combobox pattern forbids interactive content
+  // inside an option), so activation lives here: a plain click navigates and
+  // closes, a modified or middle click opens a tab and leaves the dialog put,
+  // as the anchor used to.
   searchResults.addEventListener("click", (event) => {
-    if (
-      event.defaultPrevented ||
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    )
+    if (event.defaultPrevented || event.button !== 0) return;
+    const item = (event.target as Element | null)?.closest<HTMLElement>("[data-index]");
+    const url = item?.dataset["url"];
+    if (!url) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey) {
+      window.open(url, "_blank", "noopener");
       return;
-    if ((event.target as Element | null)?.closest(".docs-search-result")) close();
+    }
+    if (event.altKey) return;
+    location.href = url;
+    close();
+  });
+
+  searchResults.addEventListener("auxclick", (event) => {
+    if (event.button !== 1) return;
+    const item = (event.target as Element | null)?.closest<HTMLElement>("[data-index]");
+    const url = item?.dataset["url"];
+    if (url) window.open(url, "_blank", "noopener");
   });
 
   searchDialog.addEventListener("keydown", (event) => {
@@ -329,13 +352,13 @@ function createResultItem(data: {
   query: string;
 }) {
   const item = document.createElement("li");
+  item.id = `search-result-${data.index}`;
   item.setAttribute("role", "option");
   item.setAttribute("aria-selected", "false");
+  item.className = "docs-search-result";
   item.dataset["index"] = String(data.index);
-
-  const link = document.createElement("a");
-  link.href = deepLink(data.url, data.query);
-  link.className = "docs-search-result";
+  // No anchor inside the option: the combobox activates it (Enter or click).
+  item.dataset["url"] = deepLink(data.url, data.query);
 
   const title = document.createElement("span");
   title.className = "docs-search-result-title";
@@ -357,8 +380,7 @@ function createResultItem(data: {
   excerpt.className = "docs-search-result-excerpt";
   appendSegments(excerpt, data.excerpt);
 
-  link.append(...(data.trail.length > 0 ? [trail] : []), title, excerpt);
-  item.append(link);
+  item.append(...(data.trail.length > 0 ? [trail] : []), title, excerpt);
   return item;
 }
 

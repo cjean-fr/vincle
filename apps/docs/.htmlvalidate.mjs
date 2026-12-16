@@ -10,9 +10,10 @@ export default {
     // Generated markup and code samples carry trailing spaces; whitespace
     // style is the formatter's job on sources, not this check's.
     "no-trailing-whitespace": "off",
-    // The search results listbox is completed at runtime (search.ts appends
-    // li[role="option"] rows); a native <select> cannot render them. Same
-    // exception as the jsx-a11y disable in SearchDialog.tsx.
+    // The search combobox's listbox is completed at runtime (search.ts
+    // appends li[role="option"] rows); a native <select> or <datalist>
+    // cannot render them. Same exception as the jsx-a11y disable in
+    // SearchDialog.tsx.
     "prefer-native-element": ["error", { exclude: ["listbox"] }],
     // Tailwind preflight removes list markers, and Safari/VoiceOver then
     // drops list semantics; role="list" on the benchmark charts restores
