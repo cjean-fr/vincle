@@ -18,7 +18,6 @@ coverage
 *.lcov
 coverage.*
 reports/
-.stryker-tmp/
 
 # logs
 logs
@@ -67,3 +66,4 @@ graft/
 
 # PR Lens writes its previews here. They are rebuilt on demand.
 .pr-lens/
+.mutator/

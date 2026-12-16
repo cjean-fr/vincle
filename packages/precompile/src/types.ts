@@ -42,6 +42,25 @@ export interface RuntimeHelpers {
    * transform degrades to `jsxTemplate` there, never to a missing import.
    */
   jsxStatic: boolean;
+  /**
+   * Whether the runtime exports `jsxPlanDef`, the descriptor-plan fold for
+   * templates with holes. Additive like `jsxStatic`: absent on an older
+   * dialect runtime, the transform keeps the tagged-template emission.
+   */
+  jsxPlan: boolean;
+  /**
+   * Whether the runtime exports the positional plan helpers
+   * (`jsxPlanDescriptor`, `jsxPlanAttrMeta`, `jsxPlanAttrText`, `jsxPlanText`,
+   * `jsxPlanEscape`, `jsxPlanDsih`, `jsxPlanRaw`, `jsxPlanDefer`) as a set. Additive like
+   * `jsxPlan`: absent, eligible plans keep the descriptor emission.
+   */
+  jsxPlanFn: boolean;
+  /** Whether the runtime exports `jsxMap`, the fused `.map()` child helper. */
+  jsxMap: boolean;
+  /** Whether the runtime exports `jsxPlanComponent`, the local-component plan caller. */
+  jsxPlanComponent: boolean;
+  /** Whether the runtime exports `jsxRawText`, the deferred rawtext helper. */
+  jsxRawText: boolean;
 }
 
 export interface TransformResult {
@@ -77,6 +96,38 @@ export interface TransformContext {
    * serializes, so the reference output is what gets emitted.
    */
   compatibility: boolean;
+  /** Descriptor plans registered so far, in registration order. */
+  plans: PlanDefRecord[];
+  /** Local components compiled to plan functions, by component name. */
+  componentPlans: Map<string, ComponentPlanRecord>;
+  /** Identifier prefix for hoisted plan constants, chosen to avoid collisions. */
+  planPrefix: string;
+}
+
+/** A local component compiled to a positional plan function. */
+export interface ComponentPlanRecord {
+  name: string;
+  planName: string;
+  props: { key: string; paramText: string }[];
+  body: AnyNode;
+  isAsync: boolean;
+  /** The body's static HTML when it has no holes, for usage folding. */
+  staticText?: string;
+}
+
+/** One hoisted plan: static parts, hole kinds, attr names, and its emission. */
+export interface PlanDefRecord {
+  name: string;
+  parts: string[];
+  kinds: string;
+  attrs: string[];
+  spreadTag: string | null;
+  /**
+   * Emit a generated positional function for this plan instead of a
+   * `jsxPlanDef` constant: holes become parameters, so a render allocates no
+   * values array. Spread plans and wide plans stay descriptor-based.
+   */
+  positional: boolean;
 }
 
 /** Minimal structural view of an oxc AST node for generic traversal. */

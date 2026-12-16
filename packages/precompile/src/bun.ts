@@ -89,6 +89,11 @@ export default function precompileBun(config?: PluginConfig): BunPrecompilePlugi
       const renderAttr = helpers?.jsxAttr;
       const renderEscape = helpers?.jsxEscape;
       const jsxStatic = helpers?.jsxStatic ?? false;
+      const jsxPlan = helpers?.jsxPlan ?? false;
+      const jsxMap = helpers?.jsxMap ?? false;
+      const jsxPlanComponent = helpers?.jsxPlanComponent ?? false;
+      const jsxRawText = helpers?.jsxRawText ?? false;
+      const jsxPlanFn = helpers?.jsxPlanFn ?? false;
 
       const perFileCache = new Map<
         string,
@@ -96,6 +101,11 @@ export default function precompileBun(config?: PluginConfig): BunPrecompilePlugi
           renderAttr: RenderAttr | undefined;
           renderEscape: RenderEscape | undefined;
           jsxStatic: boolean;
+          jsxPlan: boolean;
+          jsxMap: boolean;
+          jsxPlanComponent: boolean;
+          jsxRawText: boolean;
+          jsxPlanFn: boolean;
         } | null
       >();
 
@@ -110,6 +120,11 @@ export default function precompileBun(config?: PluginConfig): BunPrecompilePlugi
         let renderAttrForFile = renderAttr;
         let renderEscapeForFile = renderEscape;
         let jsxStaticForFile = jsxStatic;
+        let jsxPlanForFile = jsxPlan;
+        let jsxMapForFile = jsxMap;
+        let jsxPlanComponentForFile = jsxPlanComponent;
+        let jsxRawTextForFile = jsxRawText;
+        let jsxPlanFnForFile = jsxPlanFn;
 
         const declared = detectJsxImportSource(code);
         if (
@@ -122,6 +137,11 @@ export default function precompileBun(config?: PluginConfig): BunPrecompilePlugi
               renderAttr: RenderAttr | undefined;
               renderEscape: RenderEscape | undefined;
               jsxStatic: boolean;
+              jsxPlan: boolean;
+              jsxMap: boolean;
+              jsxPlanComponent: boolean;
+              jsxRawText: boolean;
+              jsxPlanFn: boolean;
             } | null = null;
             try {
               const fileMod = (await import(/* @vite-ignore */ runtimePath)) as Record<
@@ -139,6 +159,11 @@ export default function precompileBun(config?: PluginConfig): BunPrecompilePlugi
                   renderAttr: fileHelpers?.jsxAttr ?? undefined,
                   renderEscape: fileHelpers?.jsxEscape ?? undefined,
                   jsxStatic: fileHelpers?.jsxStatic ?? false,
+                  jsxPlan: fileHelpers?.jsxPlan ?? false,
+                  jsxMap: fileHelpers?.jsxMap ?? false,
+                  jsxPlanComponent: fileHelpers?.jsxPlanComponent ?? false,
+                  jsxRawText: fileHelpers?.jsxRawText ?? false,
+                  jsxPlanFn: fileHelpers?.jsxPlanFn ?? false,
                 };
               }
             } catch {
@@ -154,6 +179,11 @@ export default function precompileBun(config?: PluginConfig): BunPrecompilePlugi
           renderAttrForFile = cached.renderAttr;
           renderEscapeForFile = cached.renderEscape;
           jsxStaticForFile = cached.jsxStatic;
+          jsxPlanForFile = cached.jsxPlan;
+          jsxMapForFile = cached.jsxMap;
+          jsxPlanComponentForFile = cached.jsxPlanComponent;
+          jsxRawTextForFile = cached.jsxRawText;
+          jsxPlanFnForFile = cached.jsxPlanFn;
         }
 
         const result = precompileTransform(
@@ -163,6 +193,11 @@ export default function precompileBun(config?: PluginConfig): BunPrecompilePlugi
           renderAttrForFile,
           renderEscapeForFile,
           jsxStaticForFile,
+          jsxPlanForFile,
+          jsxMapForFile,
+          jsxPlanComponentForFile,
+          jsxRawTextForFile,
+          jsxPlanFnForFile,
         );
         if (result === null || result.code === code) return undefined;
 

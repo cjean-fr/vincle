@@ -5,9 +5,35 @@ import { ERR_PRECOMPILE_CONFIG, ERR_PRECOMPILE_HELPER, vincleError } from "./err
 
 /** Validate the dialect promise once for both build adapters. */
 export function declaredRuntimeHelpers(
-  mod: { precompileDialect?: unknown; jsxAttr?: unknown; jsxEscape?: unknown; jsxStatic?: unknown },
+  mod: {
+    precompileDialect?: unknown;
+    jsxAttr?: unknown;
+    jsxEscape?: unknown;
+    jsxStatic?: unknown;
+    jsxPlanDef?: unknown;
+    jsxPlanDescriptor?: unknown;
+    jsxPlanAttrMeta?: unknown;
+    jsxPlanAttrText?: unknown;
+    jsxPlanText?: unknown;
+    jsxPlanEscape?: unknown;
+    jsxPlanDsih?: unknown;
+    jsxPlanRaw?: unknown;
+    jsxPlanDefer?: unknown;
+    jsxMap?: unknown;
+    jsxPlanComponent?: unknown;
+    jsxRawText?: unknown;
+  },
   source: string,
-): { jsxAttr: RenderAttr; jsxEscape: RenderEscape; jsxStatic: boolean } | null {
+): {
+  jsxAttr: RenderAttr;
+  jsxEscape: RenderEscape;
+  jsxStatic: boolean;
+  jsxPlan: boolean;
+  jsxPlanFn: boolean;
+  jsxMap: boolean;
+  jsxPlanComponent: boolean;
+  jsxRawText: boolean;
+} | null {
   if (mod.precompileDialect !== "vincle") return null;
   if (typeof mod.jsxAttr !== "function" || typeof mod.jsxEscape !== "function") {
     throw vincleError(
@@ -24,6 +50,21 @@ export function declaredRuntimeHelpers(
     // Additive and optional: an older runtime that declares the dialect but
     // predates `jsxStatic` stays valid, it just gets no static fold.
     jsxStatic: typeof mod.jsxStatic === "function",
+    jsxPlan: typeof mod.jsxPlanDef === "function",
+    // The positional body is written against the whole set; a partial set
+    // (a hand-rolled dialect runtime) keeps the descriptor emission.
+    jsxPlanFn:
+      typeof mod.jsxPlanDescriptor === "function" &&
+      typeof mod.jsxPlanAttrMeta === "function" &&
+      typeof mod.jsxPlanAttrText === "function" &&
+      typeof mod.jsxPlanText === "function" &&
+      typeof mod.jsxPlanEscape === "function" &&
+      typeof mod.jsxPlanDsih === "function" &&
+      typeof mod.jsxPlanRaw === "function" &&
+      typeof mod.jsxPlanDefer === "function",
+    jsxMap: typeof mod.jsxMap === "function",
+    jsxPlanComponent: typeof mod.jsxPlanComponent === "function",
+    jsxRawText: typeof mod.jsxRawText === "function",
   };
 }
 
@@ -72,6 +113,11 @@ export function normalizeRuntimeHelpers(
   renderAttr: RenderAttr | undefined,
   renderEscape: RenderEscape | undefined,
   jsxStatic = false,
+  jsxPlan = false,
+  jsxMap = false,
+  jsxPlanComponent = false,
+  jsxRawText = false,
+  jsxPlanFn = false,
 ): RuntimeHelpers | null {
   if (renderAttr === undefined) return null;
   return {
@@ -81,5 +127,10 @@ export function normalizeRuntimeHelpers(
       ? (text) => unwrapSerialized(renderEscape(text), "jsxEscape", "of a text node")
       : escapeContent,
     jsxStatic,
+    jsxPlan,
+    jsxPlanFn,
+    jsxMap,
+    jsxPlanComponent,
+    jsxRawText,
   };
 }

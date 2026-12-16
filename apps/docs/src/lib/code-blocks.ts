@@ -17,7 +17,15 @@ import vueHtml from "@shikijs/langs/vue-html";
 import yaml from "@shikijs/langs/yaml";
 import { renderMermaidSVG } from "beautiful-mermaid";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { defineHastPlugin } from "satteri";
 
@@ -129,7 +137,12 @@ function markLines(children: unknown[], marks: Set<number>): unknown[] {
 }
 
 const THEME = "css-variables";
-const cacheDirectory = path.resolve("node_modules/.cache/vincle-docs/highlight");
+// Outside `node_modules`, so the cache survives reinstalling dependencies, and
+// under `.cache`, which the repository already ignores.
+const cacheDirectory = path.resolve(".cache/vincle-docs/highlight");
+// Bounded growth: hits refresh an entry's mtime, so pruning the least
+// recently used drops entries left behind by edited or removed blocks first.
+const cacheMaxEntries = 10_000;
 
 /**
  * Highlighting dominates the build, so each result is kept on disk, keyed by
@@ -142,7 +155,11 @@ function highlight(source: string, language: string): unknown[] {
     .digest("hex");
   const file = path.join(cacheDirectory, `${key}.json`);
   try {
-    return JSON.parse(readFileSync(file, "utf8")) as unknown[];
+    const children = JSON.parse(readFileSync(file, "utf8")) as unknown[];
+    try {
+      utimesSync(file, new Date(), new Date());
+    } catch {}
+    return children;
   } catch {}
   const pre = highlighter
     .codeToHast(source, { lang: language, theme: THEME })
@@ -161,6 +178,33 @@ function highlight(source: string, language: string): unknown[] {
   } catch {}
   return children;
 }
+
+/**
+ * Keep at most `cacheMaxEntries` files, dropping the least recently used.
+ * Runs once per build, best-effort like the cache itself.
+ */
+function pruneCache(): void {
+  try {
+    const names = readdirSync(cacheDirectory).filter((name) => name.endsWith(".json"));
+    if (names.length <= cacheMaxEntries) return;
+    const entries = names
+      .map((name) => {
+        const file = path.join(cacheDirectory, name);
+        try {
+          return { file, mtime: statSync(file).mtimeMs };
+        } catch {
+          return { file, mtime: 0 };
+        }
+      })
+      .toSorted((a, b) => a.mtime - b.mtime);
+    for (const { file } of entries.slice(0, entries.length - cacheMaxEntries)) {
+      try {
+        unlinkSync(file);
+      } catch {}
+    }
+  } catch {}
+}
+pruneCache();
 
 /**
  * Draw ```mermaid fences as inline SVG at build time. The colors are the docs

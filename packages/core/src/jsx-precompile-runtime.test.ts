@@ -1,8 +1,26 @@
 import { describe, expect, test } from "bun:test";
 
 import { buildAttrs, serializeAttr } from "./attrs.js";
-import { jsxTemplate, jsxStatic, jsxAttr, jsxEscape } from "./jsx-precompile-runtime.js";
+import {
+  jsxTemplate,
+  jsxStatic,
+  jsxPlanDef,
+  jsxPlanDescriptor,
+  jsxPlanAttrMeta,
+  jsxPlanAttrText,
+  jsxPlanText,
+  jsxPlanEscape,
+  jsxPlanDsih,
+  jsxPlanRaw,
+  jsxPlanDefer,
+  jsxMap,
+  jsxPlanComponent,
+  jsxRawText,
+  jsxAttr,
+  jsxEscape,
+} from "./jsx-precompile-runtime.js";
 import { jsx } from "./jsx-runtime.js";
+import { createContext, useContext } from "./provider.js";
 import { renderToString } from "./render.js";
 import { Scope } from "./scope.js";
 import { raw, RawString, VNode } from "./types.js";
@@ -30,6 +48,213 @@ describe("jsxStatic", () => {
 
   test("an empty template folds to an empty RawString", () => {
     expect((jsxStatic`` as RawString).value).toBe("");
+  });
+});
+
+describe("jsxPlanDef", () => {
+  test("renders attr and text holes with plan metadata", () => {
+    const row = jsxPlanDef(["<li", ">", "</li>"], "at", ["data-index"]);
+    expect((row(3, "<x>") as RawString).value).toBe('<li data-index="3">&lt;x&gt;</li>');
+  });
+
+  test("an absent attribute leaves no separator behind", () => {
+    const el = jsxPlanDef(["<div", "", ">x</div>"], "aa", ["id", "title"]);
+    expect((el(null, "a&b") as RawString).value).toBe('<div title="a&amp;b">x</div>');
+    expect((el(undefined, undefined) as RawString).value).toBe("<div>x</div>");
+  });
+
+  test("URL attributes keep the runtime judgement", () => {
+    const link = jsxPlanDef(["<a", ">x</a>"], "a", ["href"]);
+    expect((link("javascript:alert(1)") as RawString).value).toBe('<a href="#blocked">x</a>');
+  });
+
+  test("component holes render under the eventual Provider", async () => {
+    const Theme = createContext("light");
+    const Reader = () => jsx("span", { children: useContext(Theme) });
+    const plan = jsxPlanDef(["<div>", "</div>"], "d");
+    const node = plan(jsx(Reader, null));
+    const out = await renderToString(jsx(Theme.Provider, { value: "dark", children: node }));
+    expect(out).toBe("<div><span>dark</span></div>");
+  });
+
+  test("arrays and promises suspend through the bounded tail", async () => {
+    const plan = jsxPlanDef(["<p>", "|", "</p>"], "td");
+    const out = await renderToString(
+      plan(Promise.resolve("a"), [jsx("b", { children: "c" }), "d"]),
+    );
+    expect(out).toBe("<p>a|<b>c</b>d</p>");
+  });
+
+  test("a promise attribute resolves before serialization", async () => {
+    const plan = jsxPlanDef(["<a", ">x</a>"], "a", ["href"]);
+    expect(await renderToString(plan(Promise.resolve("/ok")))).toBe('<a href="/ok">x</a>');
+  });
+});
+
+describe("positional plan helpers", () => {
+  // The bodies below are written the way the transform emits them: holes as
+  // parameters, serialization spelled out, deferral through the descriptor.
+  const descriptor = jsxPlanDescriptor(["<li", ">", "</li>"], "at", ["data-index"]);
+  const meta = jsxPlanAttrMeta("data-index");
+  const row = (v0: unknown, v1: unknown) => {
+    const t0 = jsxPlanAttrText(meta, v0, false);
+    if (t0 === null) return jsxPlanDefer(descriptor, "<li", [v0, v1], 0);
+    const t1 = jsxPlanText(v1);
+    if (t1 === null) return jsxPlanDefer(descriptor, "<li" + t0 + ">", [v0, v1], 1);
+    return jsxPlanRaw("<li" + t0 + ">" + t1 + "</li>");
+  };
+
+  test("the synchronous body matches the descriptor plan byte for byte", () => {
+    const plan = jsxPlanDef(["<li", ">", "</li>"], "at", ["data-index"]);
+    for (const [index, text] of [
+      [3, "<x>"],
+      [null, "a&b"],
+      [undefined, 42],
+      [0, null],
+    ] as const) {
+      expect((row(index, text) as RawString).value).toBe((plan(index, text) as RawString).value);
+    }
+  });
+
+  test("text and attr helpers defer exactly the shapes the descriptor defers", () => {
+    expect(jsxPlanText("a<b")).toBe("a&lt;b");
+    expect(jsxPlanEscape("a<b & c")).toBe("a&lt;b &amp; c");
+    expect(jsxPlanText(3)).toBe("3");
+    expect(jsxPlanText(null)).toBe("");
+    expect(jsxPlanText(raw("<b>"))).toBe("<b>");
+    expect(jsxPlanText(["x"])).toBeNull();
+    expect(jsxPlanText(Promise.resolve("x"))).toBeNull();
+    expect(jsxPlanText({ toString: () => "x" })).toBeNull();
+    expect(jsxPlanAttrText(meta, "v", false)).toBe(' data-index="v"');
+    expect(jsxPlanAttrText(meta, null, false)).toBe("");
+    expect(jsxPlanAttrText(meta, Promise.resolve("v"), false)).toBeNull();
+  });
+
+  test("a deferred hole resumes under the eventual Provider", async () => {
+    const Theme = createContext("light");
+    const Reader = () => jsx("span", { children: useContext(Theme) });
+    const out = await renderToString(
+      jsx(Theme.Provider, { value: "dark", children: row(1, jsx(Reader, null)) }),
+    );
+    expect(out).toBe('<li data-index="1"><span>dark</span></li>');
+  });
+
+  test("a promise attribute defers at hole zero and resolves in place", async () => {
+    expect(await renderToString(row(Promise.resolve(7), "x"))).toBe('<li data-index="7">x</li>');
+  });
+
+  test("dsih and raw finish the body", () => {
+    expect(jsxPlanDsih({ __html: "<b>x</b>" })).toBe("<b>x</b>");
+    expect(jsxPlanDsih(null)).toBe("");
+    expect(jsxPlanRaw("<p>x</p>").value).toBe("<p>x</p>");
+  });
+});
+
+describe("jsxMap", () => {
+  test("concatenates synchronous rows without an intermediate array render", () => {
+    const row = jsxPlanDef(["<li>", "</li>"], "t");
+    const out = jsxMap(["a", "<b>"], (text) => row(text));
+    expect((out as RawString).value).toBe("<li>a</li><li>&lt;b&gt;</li>");
+  });
+
+  test("component rows render under the eventual Provider", async () => {
+    const Theme = createContext("light");
+    const Reader = ({ label }: { label: string }) =>
+      jsx("span", { children: `${label}:${useContext(Theme)}` });
+    const out = jsxMap(["x", "y"], (label) => jsx(Reader, { label }));
+    expect(await renderToString(jsx(Theme.Provider, { value: "dark", children: out }))).toBe(
+      "<span>x:dark</span><span>y:dark</span>",
+    );
+  });
+
+  test("a non-array receiver keeps its own map", () => {
+    const source = { map: (cb: (v: string, i: number, a: string[]) => string) => cb("z", 0, []) };
+    expect(jsxMap(source, (v) => v)).toBe("z");
+  });
+});
+
+describe("jsxPlanComponent", () => {
+  test("calls the plan under the eventual Provider and annotates errors", async () => {
+    const Theme = createContext("light");
+    const plan = (label: string) =>
+      jsxPlanDef(["<span>", ":", "</span>"], "tt")(label, useContext(Theme));
+    const out = jsxPlanComponent(plan, "Reader", ["x"]);
+    expect(await renderToString(jsx(Theme.Provider, { value: "dark", children: out }))).toBe(
+      "<span>x:dark</span>",
+    );
+    await expect(
+      renderToString(
+        jsxPlanComponent(
+          () => {
+            throw new Error("boom");
+          },
+          "Boom",
+          [],
+        ),
+      ),
+    ).rejects.toThrow("[Boom] boom");
+  });
+});
+
+describe("plan eligibility shapes", () => {
+  test("dsih holes insert trusted HTML like jsx()", () => {
+    const plan = jsxPlanDef(["<div>", "</div>"], "h");
+    expect((plan({ __html: "<b>x</b>" }) as RawString).value).toBe("<div><b>x</b></div>");
+    expect((plan(null) as RawString).value).toBe("<div></div>");
+    expect((plan({ __html: 3 }) as RawString).value).toBe("<div>3</div>");
+  });
+
+  test("dsih text lands after the tag's >, wherever its hole sits", async () => {
+    // The transform's shape: the hole is among the attributes, the `>` in a
+    // later part.
+    const plan = jsxPlanDef(["<div", "></div>"], "h");
+    expect((plan({ __html: "<b>x</b>" }) as RawString).value).toBe("<div><b>x</b></div>");
+    const withAttr = jsxPlanDef(["<div", "", "></div>"], "ha", ["id"]);
+    expect((withAttr({ __html: "<b>x</b>" }, "a") as RawString).value).toBe(
+      '<div id="a"><b>x</b></div>',
+    );
+    // A `>` inside a quoted static attribute value is not the tag's end.
+    const quoted = jsxPlanDef(['<div title="a>b"', "></div>"], "h");
+    expect((quoted({ __html: "<b>x</b>" }) as RawString).value).toBe(
+      '<div title="a>b"><b>x</b></div>',
+    );
+    // A deferred attribute after the dsih hole: the held text still lands
+    // after the `>` once the plan resumes.
+    expect(await renderToString(withAttr({ __html: "<b>x</b>" }, Promise.resolve("a")))).toBe(
+      '<div id="a"><b>x</b></div>',
+    );
+  });
+
+  test("animation URL-list holes are judged whole", () => {
+    const plan = jsxPlanDef(["<animate", "", "/>"], "au", ["attributeName", "values"]);
+    expect((plan("href", "/ok;javascript:alert(1)") as RawString).value).toBe(
+      '<animate attributeName="href" values="#blocked"/>',
+    );
+    expect((plan("opacity", "0;1") as RawString).value).toBe(
+      '<animate attributeName="opacity" values="0;1"/>',
+    );
+  });
+
+  test("spread plans merge in source order through buildAttrs", async () => {
+    const plan = jsxPlanDef(["<div", "", "", ">x</div>"], "asa", ["id", "class"], "div");
+    expect((plan("a", { class: "from-spread", title: "t" }, "written") as RawString).value).toBe(
+      '<div id="a" class="written" title="t">x</div>',
+    );
+    const dsih = jsxPlanDef(["<div", "></div>"], "s", [], "div");
+    expect((dsih({ dangerouslySetInnerHTML: { __html: "<i>y</i>" } }) as RawString).value).toBe(
+      "<div><i>y</i></div>",
+    );
+  });
+
+  test("rawtext plans decide by namespace at render time", async () => {
+    const script = jsxRawText("script", ["const x = ", ";"], "</script>");
+    expect(
+      await renderToString(jsx("div", { children: jsx("script", { children: script }) })),
+    ).toBe("<div><script>const x = \\u003c/script>;</script></div>");
+    const inSvg = jsxRawText("script", ["a < b"], "");
+    expect(
+      await renderToString(jsx("svg", { children: jsx("script", { children: inSvg }) })),
+    ).toContain("a &lt; b");
   });
 });
 

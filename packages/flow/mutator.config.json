@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/@mizchi/mutator/schema/mutator.config.schema.json",
+  "runner": "bun",
+  "bunConfig": "bunfig.mutation.toml",
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test-utils.ts"],
+  "excludedMutators": ["BlockStatement"],
+  "typecheck": false,
+  "concurrency": 4,
+  "maxWorkers": 4,
+  "reporters": ["text", "json", "html"],
+  "reportDir": "reports/mutation",
+  "thresholds": { "high": 85, "low": 70, "break": 70 }
+}

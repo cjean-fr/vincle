@@ -5,7 +5,7 @@ import ts from "typescript";
 const ROOT = resolve(import.meta.dir, "..");
 const CORE = join(ROOT, "packages/core");
 
-/** Repository conventions belong here, outside Stryker's instrumented suites. */
+/** Repository conventions belong here, outside the mutation-tested suites. */
 export function inspectSource(file: string, text: string): string[] {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const errors: string[] = [];

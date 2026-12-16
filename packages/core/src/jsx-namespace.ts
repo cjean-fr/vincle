@@ -299,6 +299,14 @@ type CSSLineStyle =
 type CSSLineWidth = (string & {}) | number | "medium" | "thick" | "thin";
 type CSSGeometryBox = CSSVisualBox | "fill-box" | "margin-box" | "stroke-box" | "view-box";
 type CSSQuote = "close-quote" | "no-close-quote" | "no-open-quote" | "open-quote";
+type CSSCornerShapeValue =
+  | "bevel"
+  | "notch"
+  | "round"
+  | "scoop"
+  | "square"
+  | "squircle"
+  | (string & {});
 type CSSCursorPredefined =
   | "-moz-grab"
   | "-moz-zoom-in"
@@ -407,6 +415,15 @@ type CSSEastAsianVariantValues =
 type CSSFontWeightAbsolute = "bold" | "normal" | (number & {}) | (string & {});
 type CSSTrackBreadth = (string & {}) | number | "auto" | "max-content" | "min-content";
 type CSSGridLine = "auto" | (string & {}) | (number & {});
+type CSSSelfPosition2 =
+  | "-ms-center"
+  | "center"
+  | "end"
+  | "flex-end"
+  | "flex-start"
+  | "self-end"
+  | "self-start"
+  | "start";
 type CSSPaintBox = CSSVisualBox | "fill-box" | "stroke-box";
 type CSSCompositingOperator = "add" | "exclude" | "intersect" | "subtract";
 type CSSMaskingMode = "alpha" | "luminance" | "match-source";
@@ -635,6 +652,7 @@ export type CSSProperties = {
     | undefined;
   animationTimeline?: CSSGlobals | CSSSingleAnimationTimeline | (string & {}) | undefined;
   animationTimingFunction?: CSSGlobals | CSSEasingFunction | (string & {}) | undefined;
+  animationTrigger?: CSSGlobals | "none" | (string & {}) | undefined;
   appearance?:
     | CSSGlobals
     | CSSCompatAuto
@@ -675,6 +693,7 @@ export type CSSProperties = {
   backgroundRepeat?: CSSGlobals | CSSRepeatStyle | (string & {}) | undefined;
   backgroundSize?: CSSGlobals | CSSBgSize | (string & {}) | undefined;
   baselineShift?: CSSGlobals | (string & {}) | number | "baseline" | "sub" | "super" | undefined;
+  baselineSource?: CSSGlobals | "auto" | "first" | "last" | undefined;
   blockSize?:
     | CSSGlobals
     | (string & {})
@@ -725,6 +744,7 @@ export type CSSProperties = {
   borderRightColor?: CSSGlobals | CSSColor | undefined;
   borderRightStyle?: CSSGlobals | CSSLineStyle | undefined;
   borderRightWidth?: CSSGlobals | CSSLineWidth | undefined;
+  borderShape?: CSSGlobals | "none" | (string & {}) | undefined;
   borderSpacing?: CSSGlobals | (string & {}) | number | undefined;
   borderStartEndRadius?: CSSGlobals | (string & {}) | number | undefined;
   borderStartStartRadius?: CSSGlobals | (string & {}) | number | undefined;
@@ -780,6 +800,7 @@ export type CSSProperties = {
     | "avoid-region"
     | undefined;
   captionSide?: CSSGlobals | "bottom" | "top" | undefined;
+  caretAnimation?: CSSGlobals | "auto" | "manual" | undefined;
   caretColor?: CSSGlobals | CSSColor | "auto" | undefined;
   caretShape?: CSSGlobals | "auto" | "bar" | "block" | "underscore" | undefined;
   clear?:
@@ -800,11 +821,13 @@ export type CSSProperties = {
   columnCount?: CSSGlobals | "auto" | (number & {}) | (string & {}) | undefined;
   columnFill?: CSSGlobals | "auto" | "balance" | undefined;
   columnGap?: CSSGlobals | (string & {}) | number | "normal" | undefined;
+  columnHeight?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   columnRuleColor?: CSSGlobals | CSSColor | undefined;
-  columnRuleStyle?: CSSGlobals | CSSLineStyle | (string & {}) | undefined;
-  columnRuleWidth?: CSSGlobals | CSSLineWidth | (string & {}) | undefined;
+  columnRuleStyle?: CSSGlobals | CSSLineStyle | undefined;
+  columnRuleWidth?: CSSGlobals | CSSLineWidth | undefined;
   columnSpan?: CSSGlobals | "all" | "none" | undefined;
   columnWidth?: CSSGlobals | (string & {}) | number | "auto" | undefined;
+  columnWrap?: CSSGlobals | "auto" | "nowrap" | "wrap" | undefined;
   contain?:
     | CSSGlobals
     | "content"
@@ -832,6 +855,14 @@ export type CSSProperties = {
     | undefined;
   content?: CSSGlobals | CSSQuote | "none" | "normal" | (string & {}) | undefined;
   contentVisibility?: CSSGlobals | "auto" | "hidden" | "visible" | undefined;
+  cornerBottomLeftShape?: CSSGlobals | CSSCornerShapeValue | undefined;
+  cornerBottomRightShape?: CSSGlobals | CSSCornerShapeValue | undefined;
+  cornerEndEndShape?: CSSGlobals | CSSCornerShapeValue | undefined;
+  cornerEndStartShape?: CSSGlobals | CSSCornerShapeValue | undefined;
+  cornerStartEndShape?: CSSGlobals | CSSCornerShapeValue | undefined;
+  cornerStartStartShape?: CSSGlobals | CSSCornerShapeValue | undefined;
+  cornerTopLeftShape?: CSSGlobals | CSSCornerShapeValue | undefined;
+  cornerTopRightShape?: CSSGlobals | CSSCornerShapeValue | undefined;
   counterIncrement?: CSSGlobals | "none" | (string & {}) | undefined;
   counterReset?: CSSGlobals | "none" | (string & {}) | undefined;
   counterSet?: CSSGlobals | "none" | (string & {}) | undefined;
@@ -863,6 +894,13 @@ export type CSSProperties = {
     | "text-bottom"
     | "text-top"
     | undefined;
+  dynamicRangeLimit?:
+    | CSSGlobals
+    | "constrained"
+    | "no-limit"
+    | "standard"
+    | (string & {})
+    | undefined;
   emptyCells?: CSSGlobals | "hide" | "show" | undefined;
   fieldSizing?: CSSGlobals | "content" | "fixed" | undefined;
   fill?: CSSGlobals | CSSPaint | undefined;
@@ -885,8 +923,16 @@ export type CSSProperties = {
     | undefined;
   flexDirection?: CSSGlobals | "column" | "column-reverse" | "row" | "row-reverse" | undefined;
   flexGrow?: CSSGlobals | (number & {}) | (string & {}) | undefined;
+  flexLineCount?: CSSGlobals | (number & {}) | (string & {}) | undefined;
   flexShrink?: CSSGlobals | (number & {}) | (string & {}) | undefined;
-  flexWrap?: CSSGlobals | "nowrap" | "wrap" | "wrap-reverse" | undefined;
+  flexWrap?:
+    | CSSGlobals
+    | "balance"
+    | "nowrap"
+    | "wrap"
+    | "wrap-reverse"
+    | (string & {})
+    | undefined;
   float?: CSSGlobals | "inline-end" | "inline-start" | "left" | "none" | "right" | undefined;
   floodColor?: CSSGlobals | CSSColor | undefined;
   floodOpacity?: CSSGlobals | (string & {}) | (number & {}) | undefined;
@@ -1027,6 +1073,14 @@ export type CSSProperties = {
     | (string & {})
     | undefined;
   forcedColorAdjust?: CSSGlobals | "auto" | "none" | "preserve-parent-color" | undefined;
+  frameSizing?:
+    | CSSGlobals
+    | "auto"
+    | "content-block-size"
+    | "content-height"
+    | "content-inline-size"
+    | "content-width"
+    | undefined;
   gridAutoColumns?: CSSGlobals | CSSTrackBreadth | (string & {}) | undefined;
   gridAutoFlow?: CSSGlobals | "column" | "dense" | "row" | (string & {}) | undefined;
   gridAutoRows?: CSSGlobals | CSSTrackBreadth | (string & {}) | undefined;
@@ -1098,6 +1152,9 @@ export type CSSProperties = {
   insetBlockStart?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   insetInlineEnd?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   insetInlineStart?: CSSGlobals | (string & {}) | number | "auto" | undefined;
+  interactivity?: CSSGlobals | "auto" | "inert" | undefined;
+  interestDelayEnd?: CSSGlobals | (string & {}) | "normal" | undefined;
+  interestDelayStart?: CSSGlobals | (string & {}) | "normal" | undefined;
   interpolateSize?: CSSGlobals | "allow-keywords" | "numeric-only" | undefined;
   isolation?: CSSGlobals | "auto" | "isolate" | undefined;
   justifyContent?:
@@ -1123,7 +1180,7 @@ export type CSSProperties = {
     | undefined;
   justifySelf?:
     | CSSGlobals
-    | CSSSelfPosition
+    | CSSSelfPosition2
     | "anchor-center"
     | "auto"
     | "baseline"
@@ -1148,6 +1205,7 @@ export type CSSProperties = {
   lineBreak?: CSSGlobals | "anywhere" | "auto" | "loose" | "normal" | "strict" | undefined;
   lineHeight?: CSSGlobals | (string & {}) | number | "normal" | (number & {}) | undefined;
   lineHeightStep?: CSSGlobals | (string & {}) | number | undefined;
+  linkParameters?: CSSGlobals | "none" | (string & {}) | undefined;
   listStyleImage?: CSSGlobals | "none" | (string & {}) | undefined;
   listStylePosition?: CSSGlobals | "inside" | "outside" | undefined;
   listStyleType?: CSSGlobals | "none" | (string & {}) | undefined;
@@ -1374,6 +1432,7 @@ export type CSSProperties = {
   paddingTop?: CSSGlobals | (string & {}) | number | undefined;
   page?: CSSGlobals | "auto" | (string & {}) | undefined;
   paintOrder?: CSSGlobals | "fill" | "markers" | "normal" | "stroke" | (string & {}) | undefined;
+  pathLength?: CSSGlobals | "none" | (string & {}) | undefined;
   perspective?: CSSGlobals | (string & {}) | number | "none" | undefined;
   perspectiveOrigin?: CSSGlobals | CSSPosition | undefined;
   pointerEvents?:
@@ -1399,7 +1458,14 @@ export type CSSProperties = {
     | "static"
     | "sticky"
     | undefined;
-  positionAnchor?: CSSGlobals | "auto" | (string & {}) | undefined;
+  positionAnchor?:
+    | CSSGlobals
+    | "auto"
+    | "match-parent"
+    | "none"
+    | "normal"
+    | (string & {})
+    | undefined;
   positionArea?: CSSGlobals | CSSPositionArea | "none" | undefined;
   positionTryFallbacks?:
     | CSSGlobals
@@ -1420,6 +1486,17 @@ export type CSSProperties = {
   printColorAdjust?: CSSGlobals | "economy" | "exact" | undefined;
   quotes?: CSSGlobals | "auto" | "none" | (string & {}) | undefined;
   r?: CSSGlobals | (string & {}) | number | undefined;
+  readingFlow?:
+    | CSSGlobals
+    | "flex-flow"
+    | "flex-visual"
+    | "grid-columns"
+    | "grid-order"
+    | "grid-rows"
+    | "normal"
+    | "source-order"
+    | undefined;
+  readingOrder?: CSSGlobals | (number & {}) | (string & {}) | undefined;
   resize?:
     | CSSGlobals
     | "block"
@@ -1443,9 +1520,10 @@ export type CSSProperties = {
     | "under"
     | (string & {})
     | undefined;
-  rx?: CSSGlobals | (string & {}) | number | undefined;
-  ry?: CSSGlobals | (string & {}) | number | undefined;
+  rx?: CSSGlobals | (string & {}) | number | "auto" | undefined;
+  ry?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   scale?: CSSGlobals | "none" | (string & {}) | (number & {}) | undefined;
+  scrollAxisLock?: CSSGlobals | "auto" | "none" | undefined;
   scrollBehavior?: CSSGlobals | "auto" | "smooth" | undefined;
   scrollInitialTarget?: CSSGlobals | "nearest" | "none" | undefined;
   scrollMarginBlockEnd?: CSSGlobals | (string & {}) | number | undefined;
@@ -1456,6 +1534,7 @@ export type CSSProperties = {
   scrollMarginLeft?: CSSGlobals | (string & {}) | number | undefined;
   scrollMarginRight?: CSSGlobals | (string & {}) | number | undefined;
   scrollMarginTop?: CSSGlobals | (string & {}) | number | undefined;
+  scrollMarkerGroup?: CSSGlobals | "after" | "before" | "none" | undefined;
   scrollPaddingBlockEnd?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   scrollPaddingBlockStart?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   scrollPaddingBottom?: CSSGlobals | (string & {}) | number | "auto" | undefined;
@@ -1480,6 +1559,7 @@ export type CSSProperties = {
     | "y"
     | (string & {})
     | undefined;
+  scrollTargetGroup?: CSSGlobals | "auto" | "none" | undefined;
   scrollTimelineAxis?: CSSGlobals | "block" | "inline" | "x" | "y" | (string & {}) | undefined;
   scrollTimelineName?: CSSGlobals | "none" | (string & {}) | undefined;
   scrollbarColor?: CSSGlobals | "auto" | (string & {}) | undefined;
@@ -1564,6 +1644,7 @@ export type CSSProperties = {
   textBoxTrim?: CSSGlobals | "none" | "trim-both" | "trim-end" | "trim-start" | undefined;
   textCombineUpright?: CSSGlobals | "all" | "digits" | "none" | (string & {}) | undefined;
   textDecorationColor?: CSSGlobals | CSSColor | undefined;
+  textDecorationInset?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   textDecorationLine?:
     | CSSGlobals
     | "blink"
@@ -1573,17 +1654,6 @@ export type CSSProperties = {
     | "overline"
     | "spelling-error"
     | "underline"
-    | (string & {})
-    | undefined;
-  textDecorationSkip?:
-    | CSSGlobals
-    | "box-decoration"
-    | "edges"
-    | "leading-spaces"
-    | "none"
-    | "objects"
-    | "spaces"
-    | "trailing-spaces"
     | (string & {})
     | undefined;
   textDecorationSkipInk?: CSSGlobals | "all" | "auto" | "none" | undefined;
@@ -1603,6 +1673,7 @@ export type CSSProperties = {
     | "triangle"
     | (string & {})
     | undefined;
+  textFit?: CSSGlobals | "grow" | "none" | "shrink" | (string & {}) | undefined;
   textIndent?: CSSGlobals | (string & {}) | number | undefined;
   textJustify?:
     | CSSGlobals
@@ -1648,6 +1719,38 @@ export type CSSProperties = {
   textWrapMode?: CSSGlobals | "nowrap" | "wrap" | undefined;
   textWrapStyle?: CSSGlobals | "auto" | "balance" | "pretty" | "stable" | undefined;
   timelineScope?: CSSGlobals | "none" | (string & {}) | undefined;
+  timelineTriggerActivationRangeEnd?:
+    | CSSGlobals
+    | CSSTimelineRangeName
+    | (string & {})
+    | number
+    | "normal"
+    | undefined;
+  timelineTriggerActivationRangeStart?:
+    | CSSGlobals
+    | CSSTimelineRangeName
+    | (string & {})
+    | number
+    | "normal"
+    | undefined;
+  timelineTriggerActiveRangeEnd?:
+    | CSSGlobals
+    | CSSTimelineRangeName
+    | (string & {})
+    | number
+    | "auto"
+    | "normal"
+    | undefined;
+  timelineTriggerActiveRangeStart?:
+    | CSSGlobals
+    | CSSTimelineRangeName
+    | (string & {})
+    | number
+    | "auto"
+    | "normal"
+    | undefined;
+  timelineTriggerName?: CSSGlobals | "none" | (string & {}) | undefined;
+  timelineTriggerSource?: CSSGlobals | CSSSingleAnimationTimeline | (string & {}) | undefined;
   top?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   touchAction?:
     | CSSGlobals
@@ -1694,6 +1797,7 @@ export type CSSProperties = {
   transitionProperty?: CSSGlobals | "all" | "none" | (string & {}) | undefined;
   transitionTimingFunction?: CSSGlobals | CSSEasingFunction | (string & {}) | undefined;
   translate?: CSSGlobals | (string & {}) | number | "none" | undefined;
+  triggerScope?: CSSGlobals | "all" | "none" | (string & {}) | undefined;
   unicodeBidi?:
     | CSSGlobals
     | "-moz-isolate"
@@ -1736,6 +1840,7 @@ export type CSSProperties = {
   viewTimelineName?: CSSGlobals | "none" | (string & {}) | undefined;
   viewTransitionClass?: CSSGlobals | "none" | (string & {}) | undefined;
   viewTransitionName?: CSSGlobals | "match-element" | "none" | (string & {}) | undefined;
+  viewTransitionScope?: CSSGlobals | "all" | "none" | undefined;
   visibility?: CSSGlobals | "collapse" | "hidden" | "visible" | undefined;
   whiteSpace?:
     | CSSGlobals
@@ -1779,6 +1884,7 @@ export type CSSProperties = {
     | "min-intrinsic"
     | undefined;
   willChange?: CSSGlobals | CSSAnimateableFeature | "auto" | (string & {}) | undefined;
+  windowDrag?: CSSGlobals | "move" | "none" | undefined;
   wordBreak?:
     | CSSGlobals
     | "auto-phrase"
@@ -1861,6 +1967,7 @@ export type CSSProperties = {
     | "auto"
     | "bar"
     | "block"
+    | "manual"
     | "underscore"
     | (string & {})
     | undefined;
@@ -1868,6 +1975,15 @@ export type CSSProperties = {
   columns?: CSSGlobals | (string & {}) | number | "auto" | (number & {}) | undefined;
   containIntrinsicSize?: CSSGlobals | (string & {}) | number | "none" | undefined;
   container?: CSSGlobals | "none" | (string & {}) | undefined;
+  cornerBlockEndShape?: CSSGlobals | CSSCornerShapeValue | (string & {}) | undefined;
+  cornerBlockStartShape?: CSSGlobals | CSSCornerShapeValue | (string & {}) | undefined;
+  cornerBottomShape?: CSSGlobals | CSSCornerShapeValue | (string & {}) | undefined;
+  cornerInlineEndShape?: CSSGlobals | CSSCornerShapeValue | (string & {}) | undefined;
+  cornerInlineStartShape?: CSSGlobals | CSSCornerShapeValue | (string & {}) | undefined;
+  cornerLeftShape?: CSSGlobals | CSSCornerShapeValue | (string & {}) | undefined;
+  cornerRightShape?: CSSGlobals | CSSCornerShapeValue | (string & {}) | undefined;
+  cornerShape?: CSSGlobals | CSSCornerShapeValue | (string & {}) | undefined;
+  cornerTopShape?: CSSGlobals | CSSCornerShapeValue | (string & {}) | undefined;
   flex?:
     | CSSGlobals
     | (string & {})
@@ -1882,6 +1998,7 @@ export type CSSProperties = {
     | undefined;
   flexFlow?:
     | CSSGlobals
+    | "balance"
     | "column"
     | "column-reverse"
     | "nowrap"
@@ -1901,6 +2018,7 @@ export type CSSProperties = {
   inset?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   insetBlock?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   insetInline?: CSSGlobals | (string & {}) | number | "auto" | undefined;
+  interestDelay?: CSSGlobals | (string & {}) | "normal" | undefined;
   lineClamp?: CSSGlobals | "none" | (number & {}) | (string & {}) | undefined;
   listStyle?: CSSGlobals | "inside" | "none" | "outside" | (string & {}) | undefined;
   margin?: CSSGlobals | (string & {}) | number | "auto" | undefined;
@@ -2041,6 +2159,22 @@ export type CSSProperties = {
     | "wrap"
     | (string & {})
     | undefined;
+  timelineTrigger?: CSSGlobals | "none" | (string & {}) | undefined;
+  timelineTriggerActivationRange?:
+    | CSSGlobals
+    | CSSTimelineRangeName
+    | (string & {})
+    | number
+    | "normal"
+    | undefined;
+  timelineTriggerActiveRange?:
+    | CSSGlobals
+    | CSSTimelineRangeName
+    | (string & {})
+    | number
+    | "auto"
+    | "normal"
+    | undefined;
   transition?: CSSGlobals | CSSSingleTransition | (string & {}) | undefined;
   viewTimeline?: CSSGlobals | "none" | (string & {}) | undefined;
   MozAnimationDelay?: CSSGlobals | (string & {}) | undefined;
@@ -2177,8 +2311,8 @@ export type CSSProperties = {
   MozBorderTopColors?: CSSGlobals | CSSColor | "none" | (string & {}) | undefined;
   MozBoxSizing?: CSSGlobals | "border-box" | "content-box" | undefined;
   MozColumnRuleColor?: CSSGlobals | CSSColor | undefined;
-  MozColumnRuleStyle?: CSSGlobals | CSSLineStyle | (string & {}) | undefined;
-  MozColumnRuleWidth?: CSSGlobals | CSSLineWidth | (string & {}) | undefined;
+  MozColumnRuleStyle?: CSSGlobals | CSSLineStyle | undefined;
+  MozColumnRuleWidth?: CSSGlobals | CSSLineWidth | undefined;
   MozColumnWidth?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   MozContextProperties?:
     | CSSGlobals
@@ -2228,6 +2362,17 @@ export type CSSProperties = {
     | "top"
     | undefined;
   MozTransformStyle?: CSSGlobals | "flat" | "preserve-3d" | undefined;
+  MozUserFocus?:
+    | CSSGlobals
+    | "ignore"
+    | "none"
+    | "normal"
+    | "select-after"
+    | "select-all"
+    | "select-before"
+    | "select-menu"
+    | "select-same"
+    | undefined;
   MozUserModify?: CSSGlobals | "read-only" | "read-write" | "write-only" | undefined;
   MozUserSelect?: CSSGlobals | "-moz-none" | "all" | "auto" | "none" | "text" | undefined;
   MozWindowDragging?: CSSGlobals | "drag" | "no-drag" | undefined;
@@ -2462,12 +2607,21 @@ export type CSSProperties = {
   WebkitBackgroundClip?: CSSGlobals | CSSBgClip | (string & {}) | undefined;
   WebkitBackgroundOrigin?: CSSGlobals | CSSVisualBox | (string & {}) | undefined;
   WebkitBackgroundSize?: CSSGlobals | CSSBgSize | (string & {}) | undefined;
+  WebkitBorderAfterColor?: CSSGlobals | CSSColor | undefined;
+  WebkitBorderAfterStyle?: CSSGlobals | CSSLineStyle | undefined;
+  WebkitBorderAfterWidth?: CSSGlobals | CSSLineWidth | undefined;
   WebkitBorderBeforeColor?: CSSGlobals | CSSColor | undefined;
-  WebkitBorderBeforeStyle?: CSSGlobals | CSSLineStyle | (string & {}) | undefined;
-  WebkitBorderBeforeWidth?: CSSGlobals | CSSLineWidth | (string & {}) | undefined;
+  WebkitBorderBeforeStyle?: CSSGlobals | CSSLineStyle | undefined;
+  WebkitBorderBeforeWidth?: CSSGlobals | CSSLineWidth | undefined;
   WebkitBorderBottomLeftRadius?: CSSGlobals | (string & {}) | number | undefined;
   WebkitBorderBottomRightRadius?: CSSGlobals | (string & {}) | number | undefined;
+  WebkitBorderEndColor?: CSSGlobals | CSSColor | undefined;
+  WebkitBorderEndStyle?: CSSGlobals | CSSLineStyle | undefined;
+  WebkitBorderEndWidth?: CSSGlobals | CSSLineWidth | undefined;
   WebkitBorderImageSlice?: CSSGlobals | (string & {}) | (number & {}) | undefined;
+  WebkitBorderStartColor?: CSSGlobals | CSSColor | undefined;
+  WebkitBorderStartStyle?: CSSGlobals | CSSLineStyle | undefined;
+  WebkitBorderStartWidth?: CSSGlobals | CSSLineWidth | undefined;
   WebkitBorderTopLeftRadius?: CSSGlobals | (string & {}) | number | undefined;
   WebkitBorderTopRightRadius?: CSSGlobals | (string & {}) | number | undefined;
   WebkitBoxDecorationBreak?: CSSGlobals | "clone" | "slice" | undefined;
@@ -2486,8 +2640,8 @@ export type CSSProperties = {
   WebkitColumnCount?: CSSGlobals | "auto" | (number & {}) | (string & {}) | undefined;
   WebkitColumnFill?: CSSGlobals | "auto" | "balance" | undefined;
   WebkitColumnRuleColor?: CSSGlobals | CSSColor | undefined;
-  WebkitColumnRuleStyle?: CSSGlobals | CSSLineStyle | (string & {}) | undefined;
-  WebkitColumnRuleWidth?: CSSGlobals | CSSLineWidth | (string & {}) | undefined;
+  WebkitColumnRuleStyle?: CSSGlobals | CSSLineStyle | undefined;
+  WebkitColumnRuleWidth?: CSSGlobals | CSSLineWidth | undefined;
   WebkitColumnSpan?: CSSGlobals | "all" | "none" | undefined;
   WebkitColumnWidth?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   WebkitFilter?: CSSGlobals | "none" | (string & {}) | undefined;
@@ -2514,7 +2668,14 @@ export type CSSProperties = {
     | undefined;
   WebkitFlexGrow?: CSSGlobals | (number & {}) | (string & {}) | undefined;
   WebkitFlexShrink?: CSSGlobals | (number & {}) | (string & {}) | undefined;
-  WebkitFlexWrap?: CSSGlobals | "nowrap" | "wrap" | "wrap-reverse" | undefined;
+  WebkitFlexWrap?:
+    | CSSGlobals
+    | "balance"
+    | "nowrap"
+    | "wrap"
+    | "wrap-reverse"
+    | (string & {})
+    | undefined;
   WebkitFontFeatureSettings?: CSSGlobals | "normal" | (string & {}) | undefined;
   WebkitFontKerning?: CSSGlobals | "auto" | "none" | "normal" | undefined;
   WebkitFontSmoothing?:
@@ -2579,6 +2740,8 @@ export type CSSProperties = {
     | "max-content"
     | "min-content"
     | undefined;
+  WebkitMarginAfter?: CSSGlobals | (string & {}) | number | "auto" | undefined;
+  WebkitMarginBefore?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   WebkitMarginEnd?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   WebkitMarginStart?: CSSGlobals | (string & {}) | number | "auto" | undefined;
   WebkitMaskAttachment?: CSSGlobals | CSSAttachment | (string & {}) | undefined;
@@ -2696,17 +2859,6 @@ export type CSSProperties = {
     | "underline"
     | (string & {})
     | undefined;
-  WebkitTextDecorationSkip?:
-    | CSSGlobals
-    | "box-decoration"
-    | "edges"
-    | "leading-spaces"
-    | "none"
-    | "objects"
-    | "spaces"
-    | "trailing-spaces"
-    | (string & {})
-    | undefined;
   WebkitTextDecorationStyle?:
     | CSSGlobals
     | "dashed"
@@ -2815,6 +2967,13 @@ export type CSSProperties = {
   msScrollSnapY?: CSSGlobals | (string & {}) | undefined;
   msTransition?: CSSGlobals | CSSSingleTransition | (string & {}) | undefined;
   WebkitAnimation?: CSSGlobals | CSSSingleAnimation | (string & {}) | undefined;
+  WebkitBorderAfter?:
+    | CSSGlobals
+    | CSSLineWidth
+    | CSSLineStyle
+    | CSSColor
+    | (string & {})
+    | undefined;
   WebkitBorderBefore?:
     | CSSGlobals
     | CSSLineWidth
@@ -2822,6 +2981,7 @@ export type CSSProperties = {
     | CSSColor
     | (string & {})
     | undefined;
+  WebkitBorderEnd?: CSSGlobals | CSSLineWidth | CSSLineStyle | CSSColor | (string & {}) | undefined;
   WebkitBorderImage?:
     | CSSGlobals
     | "none"
@@ -2833,6 +2993,13 @@ export type CSSProperties = {
     | (number & {})
     | undefined;
   WebkitBorderRadius?: CSSGlobals | (string & {}) | number | undefined;
+  WebkitBorderStart?:
+    | CSSGlobals
+    | CSSLineWidth
+    | CSSLineStyle
+    | CSSColor
+    | (string & {})
+    | undefined;
   WebkitColumnRule?:
     | CSSGlobals
     | CSSLineWidth
@@ -2855,6 +3022,7 @@ export type CSSProperties = {
     | undefined;
   WebkitFlexFlow?:
     | CSSGlobals
+    | "balance"
     | "column"
     | "column-reverse"
     | "nowrap"
@@ -2965,6 +3133,17 @@ export type CSSProperties = {
   scrollSnapPointsY?: CSSGlobals | "none" | (string & {}) | undefined;
   scrollSnapTypeX?: CSSGlobals | "mandatory" | "none" | "proximity" | undefined;
   scrollSnapTypeY?: CSSGlobals | "mandatory" | "none" | "proximity" | undefined;
+  textDecorationSkip?:
+    | CSSGlobals
+    | "box-decoration"
+    | "edges"
+    | "leading-spaces"
+    | "none"
+    | "objects"
+    | "spaces"
+    | "trailing-spaces"
+    | (string & {})
+    | undefined;
   KhtmlBoxAlign?: CSSGlobals | "baseline" | "center" | "end" | "start" | "stretch" | undefined;
   KhtmlBoxDirection?: CSSGlobals | "inherit" | "normal" | "reverse" | undefined;
   KhtmlBoxFlex?: CSSGlobals | (number & {}) | (string & {}) | undefined;
@@ -3061,17 +3240,6 @@ export type CSSProperties = {
   MozTransitionDuration?: CSSGlobals | (string & {}) | undefined;
   MozTransitionProperty?: CSSGlobals | "all" | "none" | (string & {}) | undefined;
   MozTransitionTimingFunction?: CSSGlobals | CSSEasingFunction | (string & {}) | undefined;
-  MozUserFocus?:
-    | CSSGlobals
-    | "ignore"
-    | "none"
-    | "normal"
-    | "select-after"
-    | "select-all"
-    | "select-before"
-    | "select-menu"
-    | "select-same"
-    | undefined;
   MozUserInput?: CSSGlobals | "auto" | "disabled" | "enabled" | "none" | undefined;
   msImeMode?: CSSGlobals | "active" | "auto" | "disabled" | "inactive" | "normal" | undefined;
   OAnimation?: CSSGlobals | CSSSingleAnimation | (string & {}) | undefined;
@@ -3129,6 +3297,17 @@ export type CSSProperties = {
     | "vertical"
     | undefined;
   WebkitBoxPack?: CSSGlobals | "center" | "end" | "justify" | "start" | undefined;
+  WebkitTextDecorationSkip?:
+    | CSSGlobals
+    | "box-decoration"
+    | "edges"
+    | "leading-spaces"
+    | "none"
+    | "objects"
+    | "spaces"
+    | "trailing-spaces"
+    | (string & {})
+    | undefined;
   colorInterpolation?: CSSGlobals | "auto" | "linearRGB" | "sRGB" | undefined;
   colorRendering?: CSSGlobals | "auto" | "optimizeQuality" | "optimizeSpeed" | undefined;
   glyphOrientationVertical?: CSSGlobals | "auto" | (string & {}) | (number & {}) | undefined;
@@ -3169,7 +3348,7 @@ export namespace JSX {
   export type ElementType = string | ((props: any) => Awaitable<Renderable>);
 
   // @generated:start
-  /* Intrinsic table: generated from @types/react 19.3.0 + csstype 3.2.3 by scripts/codegen.ts. Do not edit. */
+  /* Intrinsic table: generated from @types/react 19.3.3 + csstype 3.2.4 by scripts/codegen.ts. Do not edit. */
   type Booleanish = boolean | "true" | "false";
   type AriaRole =
     | "alert"
@@ -3769,6 +3948,7 @@ export namespace JSX {
     step?: Awaitable<number | string | undefined | RawString>;
     type?: Awaitable<HTMLInputTypeAttribute | undefined | RawString>;
     value?: Awaitable<string | readonly string[] | number | undefined | RawString>;
+    webkitdirectory?: Awaitable<boolean | string | undefined | RawString>;
     width?: Awaitable<number | string | undefined | RawString>;
   }
   export interface InsHTMLAttributes extends HTMLAttributes {

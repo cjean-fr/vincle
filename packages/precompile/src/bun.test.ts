@@ -72,6 +72,42 @@ describe("the bun adapter", () => {
     expect(result.contents).toContain("jsxTemplate");
   });
 
+  it("forwards the declared runtime's plan capabilities for both default and file runtimes", async () => {
+    for (const perFile of [false, true]) {
+      const load = await loaderOf(
+        perFile
+          ? { runtimeSource: "@nothing/here" }
+          : { runtimeSource: "@vincle/core/jsx-runtime" },
+      );
+      const pragma = perFile ? "/** @jsxImportSource @vincle/core */\n" : "";
+      const source = `${pragma}
+        const Label = ({ value }) => <b>{value}</b>;
+        export const x = <article><Label value={value} />{rows.map(row => <i>{row}</i>)}<style>{css}</style></article>;
+      `;
+      for (const file of ["first.tsx", "second.jsx"]) {
+        const result = (await load({ path: fileWith(source, file) })) as {
+          contents: string;
+          loader: string;
+        };
+        expect(result.loader).toBe(file.endsWith(".tsx") ? "tsx" : "jsx");
+        expect(result.contents).toContain('from "@vincle/core/jsx-runtime"');
+        expect(result.contents).toContain("jsxPlanDescriptor(");
+        expect(result.contents).toContain("jsxPlanComponent(");
+        expect(result.contents).toContain("jsxMap(rows,");
+        expect(result.contents).toContain('jsxRawText("style",');
+      }
+    }
+  });
+
+  it("lets Bun handle a file whose runtime does not export jsxTemplate", async () => {
+    const load = await loaderOf();
+    const path = fileWith(
+      "/** @jsxImportSource @nothing/here */\nexport const x = <p>unchanged</p>;",
+      "page.tsx",
+    );
+    expect(await load({ path })).toBeUndefined();
+  });
+
   it("leaves a module with no JSX alone", async () => {
     const load = await loaderOf({ runtimeSource: "@vincle/core/jsx-runtime" });
     const path = fileWith("export const a = 1;\n", "plain.tsx");

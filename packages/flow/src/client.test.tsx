@@ -32,38 +32,75 @@ const respond = (content: () => JSX.Element) =>
     idPrefix: "r-",
   });
 
-const Later = (props: { ms: number; children: JSX.Element }) => async () => {
-  await new Promise((r) => setTimeout(r, props.ms));
-  return props.children;
-};
+// Wait for the DOM update, not for an assumed delay in the streaming path.
+function waitForElement(window: Window, selector: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const observer = new window.MutationObserver(check);
+    const timeout = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error(`Missing streamed element: ${selector}`));
+    }, 1000);
+    function check() {
+      if (!window.document.querySelector(selector)) return;
+      clearTimeout(timeout);
+      observer.disconnect();
+      resolve();
+    }
+    observer.observe(window.document.body, { childList: true, subtree: true });
+    check();
+  });
+}
 
 describe("streamInto", () => {
   it("inserts the content, then fills each placeholder as its patch arrives", async () => {
     const window = page();
-    const res = await respond(() => (
-      <ul class="replies">
-        <Defer fallback={<li>wait 1</li>}>
-          {Later({ ms: 20, children: <li id="one">first</li> })}
-        </Defer>
-        <Defer fallback={<li>wait 2</li>}>
-          {Later({ ms: 120, children: <li id="two">second</li> })}
-        </Defer>
-      </ul>
-    ));
-    const done = streamInto(more(window), res as never, "afterend");
-    await new Promise((r) => setTimeout(r, 60));
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
     const html = () => window.document.querySelector("main")!.innerHTML;
-    expect(html()).toContain("first");
-    expect(html()).toContain("wait 2");
-    await done;
-    await tick();
-    expect(window.document.querySelector("#two")?.textContent).toBe("second");
-    expect(html()).not.toContain("wait");
-    expect(html()).not.toContain("<template");
-    expect(html()).not.toContain("<script");
-    // the content landed after the link's paragraph, in the main element
-    expect(window.document.querySelector("#more + ul.replies")).not.toBeNull();
-    window.happyDOM.abort();
+    try {
+      const res = await respond(() => (
+        <ul class="replies">
+          <Defer fallback={<li>wait 1</li>}>
+            {async () => {
+              await first.promise;
+              return <li id="one">first</li>;
+            }}
+          </Defer>
+          <Defer fallback={<li>wait 2</li>}>
+            {async () => {
+              await second.promise;
+              return <li id="two">second</li>;
+            }}
+          </Defer>
+        </ul>
+      ));
+      const done = streamInto(more(window), res as never, "afterend");
+      const streamFailure = done.then(() => new Promise<never>(() => {}));
+      const wait = (selector: string) =>
+        Promise.race([waitForElement(window, selector), streamFailure]);
+      await wait("#more + ul.replies");
+      expect(html()).toContain("wait 1");
+      expect(html()).toContain("wait 2");
+
+      first.resolve();
+      await wait("#one");
+      expect(window.document.querySelector("#one")?.textContent).toBe("first");
+      expect(html()).not.toContain("wait 1");
+      expect(html()).toContain("wait 2");
+      expect(window.document.querySelector("#two")).toBeNull();
+
+      second.resolve();
+      await wait("#two");
+      await done;
+      expect(window.document.querySelector("#two")?.textContent).toBe("second");
+      expect(html()).not.toContain("wait");
+      expect(html()).not.toContain("<template");
+      expect(html()).not.toContain("<script");
+    } finally {
+      first.resolve();
+      second.resolve();
+      window.happyDOM.abort();
+    }
   });
 
   it("carries content that looks like the framing: blank lines, a closing template tag", async () => {

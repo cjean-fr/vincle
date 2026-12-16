@@ -7,7 +7,6 @@ import type { DocsConfig, ResolvedSidebar } from "./types.js";
 import docs from "../../docs.config.js";
 import ssg from "../../ssg.config.js";
 import { categoriesOf, tabFor } from "./sidebar.js";
-import { hasSocialCard, socialCardPath, socialCardPng, summarize } from "./social-card.js";
 
 const NO_TAB_ORDER_LLMS = Number.MAX_SAFE_INTEGER;
 
@@ -89,12 +88,6 @@ const NAMED_ENTITIES: ReadonlyArray<readonly [RegExp, string]> = [
   [/&#x2F;/g, "/"],
 ];
 
-/** The text of the first paragraph in `<main>`: what a page says before its first heading. */
-function firstParagraph(html: string): string | undefined {
-  const paragraph = mainContent(html)?.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1];
-  return paragraph === undefined ? undefined : htmlToText(paragraph) || undefined;
-}
-
 /** The `<main>` content of a page, or `undefined` when the page has none. */
 function mainContent(html: string): string | undefined {
   return html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1];
@@ -130,14 +123,6 @@ function htmlToText(html: string, options?: { mainOnly?: boolean }): string {
     .replace(/&#(\d+);/g, (_, c: string) => String.fromCodePoint(Number(c)));
   return body.replace(/\s+/g, " ").trim();
 }
-
-/**
- * Social cards are native sharp work, not page rendering: run sequentially they
- * became the build's second bottleneck. A bounded pool lets sharp overlap with
- * itself while keeping peak memory low; beyond a handful, the thread pool is
- * saturated.
- */
-const SOCIAL_CARD_CONCURRENCY = 8;
 
 /** Sidebar page order per resolved sidebar, built once: the nav's editorial order. */
 const sidebarOrders = new WeakMap<ResolvedSidebar, Map<string, number>>();
@@ -189,7 +174,6 @@ export const documentationArtifacts: SsgPlugin = {
     const search: SearchDocument[] = [];
     const pages: { url: string; title: string; text: string; trail: string[]; order: number }[] =
       [];
-    const cardTasks: (() => Promise<void>)[] = [];
     for (const page of context.outputs) {
       if (page.meta.search === false) continue;
       const html = await page.read();
@@ -205,26 +189,8 @@ export const documentationArtifacts: SsgPlugin = {
         text: main,
         ...(keywords === undefined ? {} : { keywords }),
       });
-      if (hasSocialCard(page.url)) {
-        const description = (page.meta as { description?: string }).description;
-        const card = {
-          title,
-          section: tabFor(docs.tabs, page.url)?.label ?? null,
-          summary: description ?? summarize(firstParagraph(html) ?? main, title),
-        };
-        cardTasks.push(() =>
-          context.emit({ path: socialCardPath(page.url), content: () => socialCardPng(card) }),
-        );
-      }
       pages.push({ url: page.url, title, text: htmlToText(html), trail, order });
     }
-    // Cards only write distinct files, so their emission order does not matter.
-    let nextCard = 0;
-    await Promise.all(
-      Array.from({ length: Math.min(SOCIAL_CARD_CONCURRENCY, cardTasks.length) }, async () => {
-        while (nextCard < cardTasks.length) await cardTasks[nextCard++]!();
-      }),
-    );
     await context.emit({ path: "search-index.json", content: JSON.stringify(search) });
     await context.emit({ path: "llms.txt", content: llmsTxt(pages, docs) });
     await context.emit({ path: "llms-full.txt", content: () => llmsFullTxt(pages, docs) });

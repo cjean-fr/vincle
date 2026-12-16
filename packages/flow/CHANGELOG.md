@@ -1,6 +1,10 @@
 # @vincle/flow
 
-## Unreleased
+## 0.13.1 — 2026-12-08
+
+### Changed
+
+- Accept any `@vincle/core` from `0.10.0` up to, but not including, `1.0.0` as a peer. A caret range on a `0.x` package stops at the next minor, so each Core minor needed a new release of this package.
 
 ### Fixed
 
