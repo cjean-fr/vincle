@@ -4,7 +4,13 @@ import { Layout } from "../components/Layout.js";
 import { setDocs, type DocsRenderContext } from "../lib/context.js";
 import { t } from "../lib/messages.js";
 
-export const meta = { title: t("notFoundTitle"), layout: false, sitemap: false, search: false };
+export const meta = {
+  title: t("notFoundTitle"),
+  layout: false,
+  sitemap: false,
+  search: false,
+  ogImage: false,
+};
 
 /** The site shell, without sidebar, footer or alternates: no source to point at. */
 export default async function NotFound(context: PageContext) {

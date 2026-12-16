@@ -54,7 +54,7 @@
     "check": "bun check",
     "coverage": "bun test --coverage --coverage-reporter=lcov",
     "format": "oxfmt",
-    "mutation": "stryker run",
+    "mutation": "mutator",
     "test": "bun test"
   },
   "dependencies": {
@@ -65,9 +65,10 @@
   },
   "devDependencies": {
     "@jridgewell/trace-mapping": "^0.3.31",
-    "@stryker-mutator/core": "catalog:",
+    "@mizchi/mutator": "catalog:",
+    "@mizchi/mutator-bun": "catalog:",
     "bun": "catalog:",
-    "preact": "^11.1.0",
+    "preact": "^11.3.0",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:"

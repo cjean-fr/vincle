@@ -442,7 +442,7 @@ describe("everything a page declares exists", () => {
 
 /** A shared link's card is built per page; a 404 on it would only show on the social network. */
 describe("social cards", () => {
-  it("every content page points og:image at a published 1200×630 PNG", async () => {
+  it("every content page points og:image at a published 1200×630 image", async () => {
     const broken: string[] = [];
     for (const file of [...new Bun.Glob("**/*.html").scanSync(DIST_DIR)].toSorted()) {
       if (/(?:^|\/)404\.html$/.test(file)) continue;
@@ -454,14 +454,22 @@ describe("social cards", () => {
         broken.push(`${file} → ${image ?? "no og:image"}`);
         continue;
       }
-      const png = Bun.file(path.join(DIST_DIR, image.slice(ssg.site!.length)));
-      if (!(await png.exists())) {
+      const card = Bun.file(path.join(DIST_DIR, image.slice(ssg.site!.length)));
+      if (!(await card.exists())) {
         broken.push(`${file} → ${image}`);
         continue;
       }
-      // The PNG header: width and height are the big-endian words at 16 and 20.
-      const header = new DataView(await png.slice(0, 24).arrayBuffer());
-      const size = `${header.getUint32(16)}×${header.getUint32(20)}`;
+      const header = new DataView(await card.slice(0, 30).arrayBuffer());
+      // PNG: width and height are the big-endian words at 16 and 20.
+      // Lossy WebP ("VP8 " chunk): little-endian 14-bit words at 26 and 28.
+      const size =
+        header.getUint32(0) === 0x89504e47
+          ? `${header.getUint32(16)}×${header.getUint32(20)}`
+          : header.getUint32(0, true) === 0x46464952 &&
+              header.getUint32(8, true) === 0x50424557 &&
+              header.getUint32(12, true) === 0x20385056
+            ? `${header.getUint16(26, true) & 0x3fff}×${header.getUint16(28, true) & 0x3fff}`
+            : "unknown format";
       if (size !== "1200×630") broken.push(`${file} → ${size}`);
     }
     expect(broken).toEqual([]);

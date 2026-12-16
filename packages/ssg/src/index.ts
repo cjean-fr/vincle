@@ -39,6 +39,7 @@ export { renderPage } from "./lifecycle.js";
 export type {
   OgImageContext,
   OgImageFont,
+  OgImageFormat,
   OgImageRender,
   OgImageSize,
   OgImageVariant,

@@ -13,7 +13,12 @@ export default async function DocumentationLayout({
   const resolveContext = meta["documentation"] as (() => Promise<DocsRenderContext>) | undefined;
   if (!resolveContext) throw new Error("Documentation layout requires its discovery context.");
   const documentation = await resolveContext();
-  setDocs({ ...documentation, toc: useToc() });
+  // The build adds the social card to the page's meta after discovery.
+  setDocs({
+    ...documentation,
+    meta: { ...documentation.meta, image: meta.image, imageSize: meta.imageSize },
+    toc: useToc(),
+  });
   return Layout({
     children: meta["prose"] ? <div class="docs-prose">{children}</div> : children,
   });

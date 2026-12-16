@@ -1,6 +1,6 @@
 {
   "name": "@vincle/core",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "JSX to HTML strings. Escapes by default, zero dependencies.",
   "keywords": [
     "escape",
@@ -73,8 +73,8 @@
     "check": "bun check && bun scripts/codegen.ts --check",
     "coverage": "bun test --coverage --coverage-reporter=lcov",
     "format": "oxfmt",
-    "mutation": "stryker run",
-    "mutation:fuzz": "stryker run stryker.fuzz.config.mjs",
+    "mutation": "mutator",
+    "mutation:fuzz": "mutator --config-file mutator.fuzz.config.json",
     "size": "bun run scripts/size.ts",
     "test": "bun test",
     "conformance": "bun run conformance:bun && bun run conformance:node && bun run conformance:deno && bun run conformance:workerd",
@@ -89,7 +89,8 @@
     "@babel/core": "8.0.9",
     "@babel/plugin-transform-react-jsx": "8.0.1",
     "@babel/plugin-transform-react-jsx-development": "8.0.1",
-    "@stryker-mutator/core": "catalog:",
+    "@mizchi/mutator": "catalog:",
+    "@mizchi/mutator-bun": "catalog:",
     "@types/bun": "catalog:",
     "@types/react": "catalog:",
     "csstype": "catalog:",

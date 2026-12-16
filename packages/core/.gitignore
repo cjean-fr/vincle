@@ -10,8 +10,8 @@ dist
 coverage
 *.lcov
 
-# mutation testing: Stryker's instrumented sandbox
-.stryker-tmp
+# mutation testing: Mutator's verdict cache
+.mutator
 
 # conformance: local Miniflare/wrangler state, not a record
 conformance/.wrangler

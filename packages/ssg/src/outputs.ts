@@ -267,21 +267,39 @@ async function generateSiteInternal(
         });
       }
     }
+    // Rendering the next page overlaps the disk writes of the previous ones.
+    const pending = new Set<Promise<void>>();
+    let failed: unknown;
+    const drain = async (limit: number) => {
+      while (pending.size > limit) await Promise.race(pending);
+      if (failed) throw failed;
+    };
     for await (const output of options.outputs) {
       filePath(output.path);
       try {
-        await write(
+        const task = write(
           output.path,
           typeof output.content === "function" ? await output.content() : output.content,
-        );
+        ).catch((error: unknown) => {
+          failed ??= contextualError(error, `Failed to generate ${output.path}`, {
+            reason: "OUTPUT_FAILED",
+            hint: "Fix the output producer and ensure content is a string, Uint8Array or ArrayBuffer. Check the cause for the original failure.",
+            context: { path: output.path, out },
+          });
+        });
+        const tracked: Promise<void> = task.finally(() => pending.delete(tracked));
+        pending.add(tracked);
       } catch (error) {
+        await Promise.allSettled(pending);
         throw contextualError(error, `Failed to generate ${output.path}`, {
           reason: "OUTPUT_FAILED",
           hint: "Fix the output producer and ensure content is a string, Uint8Array or ArrayBuffer. Check the cause for the original failure.",
           context: { path: output.path, out },
         });
       }
+      await drain(64);
     }
+    await drain(0);
     await options.beforePublish?.({
       out,
       get files() {
@@ -322,10 +340,14 @@ async function generateSiteInternal(
 
 /** Replace generated entries while retaining explicitly preserved resources. */
 async function replaceSite(out: string, stage: string, preserve: ReadonlySet<string>) {
-  for (const entry of await readdir(out))
-    if (!preserve.has(entry)) await rm(path.join(out, entry), { recursive: true, force: true });
-  for (const entry of await readdir(stage))
-    await rename(path.join(stage, entry), path.join(out, entry));
+  await Promise.all(
+    (await readdir(out)).map((entry) =>
+      preserve.has(entry) ? undefined : rm(path.join(out, entry), { recursive: true, force: true }),
+    ),
+  );
+  await Promise.all(
+    (await readdir(stage)).map((entry) => rename(path.join(stage, entry), path.join(out, entry))),
+  );
 }
 
 /** Publish only changed files and remove obsolete files owned by this session. */

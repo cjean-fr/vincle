@@ -20,6 +20,7 @@ import { resolveHandlers, vincleRuntime } from "./formats.js";
 import { discoverPages } from "./handlers.js";
 import { createPageRenderer } from "./lifecycle.js";
 import {
+  ogImageExtension,
   ogImageLoader,
   ogImagePath,
   ogImageResolver,
@@ -272,7 +273,12 @@ async function buildInternal(
                 ogSource.modules,
               );
               for (const font of module.fontFiles) ogSource.watch(font);
-              ogMeta.image = fullUrl(urlForPath(`/${ogImagePath(ogSource.route)}`), site);
+              ogMeta.image = fullUrl(
+                urlForPath(
+                  `/${ogImagePath(ogSource.route, undefined, ogImageExtension(module.format))}`,
+                ),
+                site,
+              );
               ogMeta.imageSize ??= module.size;
               ogImages.push({ file: ogFile, module, route: ogSource.route, meta: ogMeta });
             }
@@ -333,10 +339,15 @@ async function buildInternal(
             const generated = ogImages.flatMap((item) => {
               const variants = Object.fromEntries(
                 Object.entries(item.module.variants).filter(
-                  ([name]) => !emittedPaths.has(ogImagePath(item.route, name)),
+                  ([name]) =>
+                    !emittedPaths.has(
+                      ogImagePath(item.route, name, ogImageExtension(item.module.format)),
+                    ),
                 ),
               );
-              const includeDefault = !emittedPaths.has(ogImagePath(item.route));
+              const includeDefault = !emittedPaths.has(
+                ogImagePath(item.route, undefined, ogImageExtension(item.module.format)),
+              );
               return includeDefault || Object.keys(variants).length
                 ? [{ ...item, includeDefault, module: { ...item.module, variants } }]
                 : [];

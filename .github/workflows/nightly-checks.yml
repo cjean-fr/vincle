@@ -30,6 +30,12 @@ jobs:
         with:
           bun-version-file: package.json
 
+      # Mutator's CLI needs Node >= 24; the tests themselves still run on Bun.
+      - name: Setup Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -89,6 +95,12 @@ jobs:
         with:
           bun-version-file: package.json
 
+      # Mutator's CLI needs Node >= 24; the tests themselves still run on Bun.
+      - name: Setup Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -100,7 +112,8 @@ jobs:
         if: always()
         with:
           name: mutation-${{ strategy.job-index }}
-          path: packages/*/reports/
+          path: |
+            packages/*/reports/
           if-no-files-found: ignore
 
   # ── Issue management (runs after all test jobs) ───────────────────────

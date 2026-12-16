@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, readFile, lstat, rm, symlink } from "node:fs
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { generateSiteCached, PublicationCache } from "../src/outputs.js";
+import { generateSite, generateSiteCached, PublicationCache } from "../src/outputs.js";
 
 test("incremental publication preserves unchanged files, copies and derived outputs and removes obsolete paths", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "vincle-publish-"));
@@ -136,6 +136,39 @@ test("publication failures discard the snapshot so recovery republishes all file
     expect(await readFile(path.join(out, "stable.txt"), "utf8")).toBe("stable");
     expect(await readFile(path.join(out, "changed.txt"), "utf8")).toBe("second");
     expect((await lstat(path.join(out, "changed.txt"))).isSymbolicLink()).toBe(false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("many concurrent writes publish every file, and a failing output keeps the previous site", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "vincle-publish-"));
+  const out = path.join(root, "out");
+  try {
+    const pages = Array.from({ length: 300 }, (_, index) => ({
+      path: `p${index}/index.html`,
+      content: async () => `page ${index}`,
+    }));
+    const { files } = await generateSite({ out, outputs: pages });
+    expect(files).toHaveLength(300);
+    expect(await readFile(path.join(out, "p299/index.html"), "utf8")).toBe("page 299");
+    await expect(
+      generateSite({
+        out,
+        outputs: [
+          ...pages.slice(0, 200),
+          {
+            path: "broken.html",
+            content: () => {
+              throw new Error("producer failed");
+            },
+          },
+          ...pages.slice(200),
+        ],
+      }),
+    ).rejects.toThrow("Failed to generate broken.html");
+    expect(await readFile(path.join(out, "p0/index.html"), "utf8")).toBe("page 0");
+    await expect(lstat(path.join(out, "broken.html"))).rejects.toThrow();
   } finally {
     await rm(root, { recursive: true, force: true });
   }

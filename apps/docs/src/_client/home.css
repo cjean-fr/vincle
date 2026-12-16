@@ -124,15 +124,8 @@
 .dark .docs-hero-example .docs-code-block {
   --docs-code-header: #272c30;
 }
-/* Keep the complete example readable even on narrow screens, with the first
-   line clear of the copy button. */
 .docs-hero-example .docs-code-block pre {
-  padding-right: 3rem;
-}
-/* Marked rows still reach the pre's padding edge on the right. */
-.docs-hero-example .docs-code-block.has-marks pre code .line {
-  margin-right: -3rem;
-  padding-right: 3rem;
+  padding-inline: 1.25rem;
 }
 .docs-hero-example .docs-code-block pre,
 .docs-hero-example .docs-code-block pre code {
@@ -579,7 +572,7 @@
 @media (max-width: 700px) {
   .docs-path-grid,
   .docs-feature-list {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 600px) {

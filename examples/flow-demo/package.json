@@ -8,8 +8,8 @@
     "start": "tsx server.tsx"
   },
   "dependencies": {
-    "@vincle/core": "0.10.0",
-    "@vincle/flow": "0.12.0",
+    "@vincle/core": "0.11.0",
+    "@vincle/flow": "0.13.1",
     "tsx": "^4.20.0"
   },
   "devDependencies": {

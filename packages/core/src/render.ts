@@ -9,7 +9,7 @@ import {
   renderLeaf,
   valueToText,
 } from "./escape.js";
-import { isVoidElement, serializeElement, serializeVoidElement } from "./serialize.js";
+import { serializeChildless, serializeElement } from "./serialize.js";
 import { childNamespace, NS_HTML, type Namespace } from "./tag.js";
 import { isRawString, isTemplateNode, isVNode, providerMarker, type ProvideFn } from "./types.js";
 
@@ -48,13 +48,6 @@ export function renderToString(node: unknown): Promise<string> {
     // A synchronous throw would escape the caller's `.catch()`.
     return Promise.reject(error);
   }
-}
-
-/** An element with no children: the only shape a void tag can take at this point. */
-function writeChildless(tag: string, attrStr: string): string {
-  return isVoidElement(tag)
-    ? serializeVoidElement(tag, attrStr)
-    : serializeElement(tag, attrStr, "");
 }
 
 /**
@@ -127,7 +120,7 @@ export function renderNode(vnode: unknown, ns: Namespace): string | Promise<stri
     if (typeof attrStr !== "string") {
       return attrStr.then(async (resolved) =>
         children === undefined
-          ? writeChildless(tag, resolved)
+          ? serializeChildless(tag, resolved)
           : serializeElement(tag, resolved, await renderChildrenAsync(children, childTag, childNs)),
       );
     }
@@ -139,7 +132,7 @@ export function renderNode(vnode: unknown, ns: Namespace): string | Promise<stri
       }
       return serializeElement(tag, attrStr, content);
     }
-    return writeChildless(tag, attrStr);
+    return serializeChildless(tag, attrStr);
   }
   if (isTemplateNode(vnode)) {
     const result = vnode.render(ns);
@@ -333,7 +326,7 @@ function renderChild(
 const isElementNode = (v: unknown): boolean => isVNode(v) && typeof v.tag === "string";
 
 /** `renderNode` with the rawtext rule attached, kept apart so the hot path has no `rawtextTag` parameter. */
-function renderRawtextChild(child: unknown, rawtextTag: string): string | Promise<string> {
+export function renderRawtextChild(child: unknown, rawtextTag: string): string | Promise<string> {
   if (child instanceof Promise) return child.then((r) => renderRawtextChild(r, rawtextTag));
   if (isTemplateNode(child)) return renderNode(child, NS_HTML);
   // Components are invoked here so their result keeps the rule.
@@ -417,10 +410,15 @@ function componentName(comp: ComponentTag): string {
 
 /** Prefix an error's message with the name of the component that threw, once. */
 function annotate(error: unknown, comp: ComponentTag): unknown {
+  return annotateComponentError(error, componentName(comp));
+}
+
+/** The same annotation, for a component the precompile transform compiled to a plan. */
+export function annotateComponentError(error: unknown, name: string): unknown {
   if (!(error instanceof Error) || ANNOTATED.has(error)) return error;
   ANNOTATED.add(error);
   try {
-    error.message = `[${componentName(comp)}] ${error.message}`;
+    error.message = `[${name}] ${error.message}`;
   } catch {
     // Frozen error or getter-only `message`: not worth failing the render.
   }

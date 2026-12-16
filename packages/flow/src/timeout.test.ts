@@ -4,7 +4,7 @@ import { createTimeoutSignal } from "./timeout.js";
 
 /**
  * Deliberately wide margin between the armed delay and the wait: the suite
- * also runs under Stryker, at concurrency 2, where a contended core skews
+ * also runs under Mutator, with parallel sessions, where a contended core skews
  * timers. A test chasing the millisecond would fail there with no mutant to
  * blame.
  */
