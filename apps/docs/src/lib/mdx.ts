@@ -3,6 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { defineHastPlugin, type MdxCompileOptions } from "satteri";
 
+import { benchmarkCharts } from "./benchmark-charts.js";
 import { codeBlocks, mermaidBlocks } from "./code-blocks.js";
 import { fenceTabs, tableColumnHeaders, wrapTables } from "./hast-plugins.js";
 import { t } from "./messages.js";
@@ -91,6 +92,7 @@ export const docsMdxOptions: MdxOptions<{ toc: TocEntry[] }> = {
           codeBlocks,
           headingPlugin(ids, toc),
           tableColumnHeaders,
+          benchmarkCharts,
           wrapTables,
         ];
       },

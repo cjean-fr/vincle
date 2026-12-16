@@ -20,7 +20,15 @@ export const wrapTables = defineHastPlugin({
   name: "wrap-tables",
   element: {
     filter: ["table"],
-    visit(node) {
+    visit(node, ctx) {
+      const parent = ctx.parent(node);
+      const classes = parent?.type === "element" ? parent.properties["className"] : undefined;
+      if (
+        Array.isArray(classes)
+          ? classes.includes("docs-table-wrapper")
+          : classes === "docs-table-wrapper"
+      )
+        return;
       return {
         type: "element",
         tagName: "div",

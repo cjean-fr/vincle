@@ -34,6 +34,56 @@ describe("SSG build", () => {
     expect(security).toContain('<th scope="col">Characters escaped</th>');
   });
 
+  it("draws comparison charts with a common scale and preserves exact benchmark data", async () => {
+    const route = path.join(DIST_DIR, "guide/comparison");
+    const html = await readFile(`${route}.html`, "utf8");
+    const markdown = await readFile(`${route}.md`, "utf8");
+    expect(html.match(/<figure class="docs-bench-card">/g)).toHaveLength(6);
+    expect(html.match(/class="docs-bench-baseline"/g)).toHaveLength(12);
+    expect(html.indexOf("docs-bench-throughput")).toBeLessThan(html.indexOf("docs-bench-ratios"));
+    expect(html).toMatch(/class="docs-bench-value">[\d,]+ pages\/s<\/span>/);
+    expect(html).toMatch(/class="docs-bench-value">(?:\d+% (?:higher|lower)|Equal)<\/span>/);
+    expect(html).toContain("@kitajs/html (default) · unescaped");
+    expect(html).toMatch(/class="docs-bench-value">[\d.]+ µs<\/span>/);
+    expect(html.match(/class="docs-bench-grid [^"]+" aria-hidden="true"/g)).toHaveLength(3);
+
+    const tables = [
+      ["throughput", "Realworld throughput and time per page", 5],
+      ["ratios", "Throughput ratios by workload", 3],
+      ["precompile", "Precompile timings by runtime", 4],
+    ] as const;
+    for (const [kind, label, rowCount] of tables) {
+      const disclosure = html
+        .split(`<summary>Data table: ${label}</summary>`)[1]
+        ?.split("</details>")[0];
+      expect(disclosure).toMatch(/role="region"[^>]+tabindex="0"><table aria-label=/);
+      expect(disclosure).toContain(`<table aria-label="${label}">`);
+      expect(disclosure).toContain('scope="col"');
+      expect(disclosure?.match(/scope="row"/g)).toHaveLength(rowCount);
+      const htmlRows = Array.from(disclosure!.matchAll(/<tr>(.*?)<\/tr>/gs), ([, row]) =>
+        Array.from(row!.matchAll(/<t[dh]\b[^>]*>(.*?)<\/t[dh]>/gs), ([, cell]) =>
+          cell!.replace(/<[^>]+>/g, "").trim(),
+        ),
+      );
+      const source = markdown.split(`<div data-benchmark-chart="${kind}">`)[1]?.split("</div>")[0];
+      const markdownRows = source!
+        .trim()
+        .split("\n")
+        .filter((_, index) => index !== 1)
+        .map((row) =>
+          row
+            .split("|")
+            .slice(1, -1)
+            .map((cell) => cell.trim().replaceAll("`", "")),
+        );
+      expect(htmlRows).toHaveLength(rowCount + 1);
+      expect(markdownRows).toEqual(htmlRows);
+    }
+    expect(markdown).toContain("means Vincle is faster; below 1× means Vincle is slower.");
+    expect(markdown).toContain("time per page derives from that rounded figure.");
+    expect(markdown).toContain("The timings are in microseconds (µs) for both runtimes.");
+  });
+
   it("publishes MIME-sniffing protection without overriding asset content types", async () => {
     const headers = await readFile(path.join(DIST_DIR, "_headers"), "utf8");
     expect(headers).toContain("/*\n  X-Content-Type-Options: nosniff");

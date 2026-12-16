@@ -125,7 +125,7 @@ async function measureRun(engine, cases) {
     environment ??= run.environment;
   }
   if (environment) {
-    environment.harness.cases = "all";
+    environment.harness.cases = process.env.VINCLE_BENCH_CASES ? cases.toSorted() : "all";
     environment.harness.isolation = "process per case";
   }
   return { rows, environment };
