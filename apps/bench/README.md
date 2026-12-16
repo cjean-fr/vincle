@@ -462,3 +462,28 @@ Node runs with `--stack-size=2000`. The `stack` case renders trees 1000
 components deep, and `preact-render-to-string` needs two recursive frames per
 level, which overflows V8's default stack of 984 KB. The setting is the same
 for every library and does not change throughput.
+
+### Flow over HTTP
+
+`src/flow-http.js` compares response, shell and fragment latency on one serial
+keep-alive connection over loopback. It uses Node's HTTP server with a Web stream
+bridge (flushing headers explicitly), or Bun's native server. Build Core and Flow
+first, then run either runtime from the repository root:
+
+```sh
+node apps/bench/src/flow-http.js
+bun apps/bench/src/flow-http.js
+```
+
+Optional positional arguments: Flow `dist` directory, number of sampling blocks,
+samples per block, and warmup requests per fixture. To compare two builds, keep
+both `dist` directories beside their own package dependencies. Use identical
+settings in fresh processes, alternating the base and candidate order. Compare
+only runs with matching body hashes for each fixture. `native-io` deliberately
+adds 12/24/36 ms waits and uses fewer samples per block.
+
+The JSON reports milliseconds (`[p50, p95]` per block) for the `serve()` call and
+its resolved `Response` on the server, then HTTP headers, full shell, first and
+last complete patch and end of body on the client. Complete patches include the
+adapter's closing markup and, for SSE, the blank line. These are transport
+measurements, not browser paint timings.

@@ -1,5 +1,11 @@
 # @vincle/flow
 
+## Unreleased
+
+### Changed
+
+- `serve()` encodes HTML and SSE directly into the response body without an intermediate transform stream. Wire bytes and the string and event APIs are unchanged.
+
 ## 0.13.1 — 2026-12-08
 
 ### Changed
