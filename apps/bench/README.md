@@ -227,6 +227,22 @@ a value above 1 means the current code is slower; below 1 means it is faster.
 The result preserves source refs and fingerprints; files under `results/` stay
 local. An old snapshot without versions is useful context, not a causal test.
 
+## Refreshing the comparison guide
+
+From the repository root, with Bun and Node installed:
+
+```bash
+bun install --frozen-lockfile && bun run bench:comparison
+```
+
+The command builds the benchmark dependencies, checks that the precompiled
+fixtures are current, then measures the three workloads on Bun (8 fresh
+processes per workload) and the 100-row list on both Bun and Node (7 fresh
+processes per renderer). It saves both JSON results under `apps/bench/results/`
+and updates the three tables and measurement notes in
+`apps/docs/src/pages/guide/comparison.mdx`. No page changes are written if a
+measurement fails. Review the resulting diff before publishing.
+
 ## The precompile-vs-kitajs list
 
 The comparison page's list table (Vincle precompile against kitajs on a
