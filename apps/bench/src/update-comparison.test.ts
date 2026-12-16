@@ -23,8 +23,9 @@ const tree = {
   environments: {
     bun: {
       runtime: { version: "1.4.5" },
-      host: { platform: "linux", cpu: "Test CPU", arch: "x64" },
+      host: { platform: "linux", cpu: "Test CPU", cores: 4, memoryGiB: 16, arch: "x64" },
       dependencies,
+      core: { version: "0.11.0" },
     },
   },
   entries: ["text", "stack", "realworld"].flatMap((workload) =>
@@ -68,12 +69,14 @@ test("updates the three comparison tables and records measurement provenance", a
   expect(output).not.toContain("old chart");
   expect(output).not.toContain("old snapshot");
   expect(output).toMatch(/1,600 ± 8\s+\|\s+0.625 ms/);
+  expect(output).toMatch(/\| `@vincle\/core`\s+\|\s+1,500 ± 8\s+\|\s+0.667 ms/);
   expect(output).toContain("0.75× ± 0.02");
   expect(output).toContain("27.33 µs");
-  expect(output).toContain("Core at `12345678`");
+  expect(output).not.toContain("Core at");
   expect(output).toContain("Test CPU");
   expect(output).toContain("Node 26.3.0");
-  expect(output).toContain("`@kitajs/html` 1.2.3");
+  expect(output).toContain("Packages: `@vincle/core` 0.11.0, `@kitajs/html` 1.2.3");
+  expect(output).toContain("Packages: `@vincle/core` 0.11.0 and `@kitajs/html` 1.2.3");
   expect(output).toContain("unescaped output: 5,602 bytes");
   expect(output).toContain("Unchanged  prose.\n");
 });
