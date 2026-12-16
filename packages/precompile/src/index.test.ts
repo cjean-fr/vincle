@@ -839,7 +839,7 @@ describe("precompileTransform", () => {
      * it is not measured here.
      */
     const TAB = String.fromCharCode(9);
-    const CASES: [string, string][] = [
+    const CASES: [label: string, jsx: string, expectedHtml?: string][] = [
       ["static", `<div class="box" id="x">hi</div>`],
       ["static alias", `<div className="box" tabIndex="0">hi</div>`],
       ["static boolean", `<input readOnly />`],
@@ -867,6 +867,23 @@ describe("precompileTransform", () => {
       ["pre tabs", `<pre>${TAB}x\\n${TAB}y</pre>`],
       ["multi-line", `<div>  a\\n   b  </div>`],
       ["espace fermante", `<p><span>a </span><span>b</span></p>`],
+      // RCDATA still decodes references, unlike <style>. Escape exactly once
+      // after JSX decoding, and treat an entity-looking value from a hole as text.
+      // https://htmlparser.info/parser/#rcdata-rawtext-and-plaintext-states
+      ["title RCDATA", `<title>&lt;em&gt; &amp;lt;</title>`, "<title>&lt;em&gt; &amp;lt;</title>"],
+      [
+        "textarea RCDATA with deferred text",
+        `<div><textarea>{Promise.resolve("A < B &lt; C")}</textarea><p>after</p></div>`,
+        "<div><textarea>A &lt; B &amp;lt; C</textarea><p>after</p></div>",
+      ],
+      // A JSX self-closing custom element needs a real end tag in HTML;
+      // otherwise the following paragraph would become its child.
+      // https://htmlparser.info/syntax/#start-tags
+      [
+        "non-void custom element followed by a sibling",
+        `<div><demo-box data-name={s} /><p>after</p></div>`,
+        '<div><demo-box data-name="S"></demo-box><p>after</p></div>',
+      ],
       ["static rawtext", `<style>.a &gt; .b</style>`],
       ["script statique", `<script>a &amp;&amp; b</script>`],
       ["rawtext hole", `<style>{css}</style>`],
@@ -959,12 +976,14 @@ describe("precompileTransform", () => {
       };
 
       const divergences: string[] = [];
-      for (const [i, [label]] of CASES.entries()) {
+      for (const [i, [label, , expectedHtml]] of CASES.entries()) {
         const runtime = await outcome(rtMod[`c${i}`]);
         const precompiled = await outcome(preMod[`c${i}`]);
-        if (runtime !== precompiled) {
+        if (runtime !== precompiled || (expectedHtml !== undefined && runtime !== expectedHtml)) {
+          const expected =
+            expectedHtml === undefined ? "" : `\n  expected:    ${JSON.stringify(expectedHtml)}`;
           divergences.push(
-            `${label}\n  runtime:     ${JSON.stringify(runtime)}\n  precompiled: ${JSON.stringify(precompiled)}`,
+            `${label}\n  runtime:     ${JSON.stringify(runtime)}\n  precompiled: ${JSON.stringify(precompiled)}${expected}`,
           );
         }
       }
