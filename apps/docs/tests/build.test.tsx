@@ -39,11 +39,31 @@ describe("SSG build", () => {
     const html = await readFile(`${route}.html`, "utf8");
     const markdown = await readFile(`${route}.md`, "utf8");
     expect(html.match(/<figure class="docs-bench-card">/g)).toHaveLength(6);
-    expect(html.match(/class="docs-bench-baseline"/g)).toHaveLength(12);
+    expect(html).not.toContain("docs-bench-baseline");
     expect(html.indexOf("docs-bench-throughput")).toBeLessThan(html.indexOf("docs-bench-ratios"));
+    expect(
+      html.match(
+        /class="docs-bench-conditions" aria-hidden="true">Measured on [^<]+ · \d+ vCPU · \d+ GiB RAM · Bun /g,
+      ),
+    ).toHaveLength(3);
     expect(html).toMatch(/class="docs-bench-value">[\d,]+ pages\/s<\/span>/);
-    expect(html).toMatch(/class="docs-bench-value">(?:\d+% (?:higher|lower)|Equal)<\/span>/);
-    expect(html).toContain("@kitajs/html (default) · unescaped");
+    expect(html).toMatch(/class="docs-bench-value">\d+%<\/span>/);
+    expect(html).toContain('class="docs-bench-value">100%</span>');
+    const figures = [...html.matchAll(/<figure class="docs-bench-card">.*?<\/figure>/gs)].map(
+      ([figure]) => figure,
+    );
+    expect(html).not.toContain("(tree walk)");
+    expect(markdown).not.toContain("(tree walk)");
+    expect(figures.join("")).not.toContain("docs-bench-axis");
+    expect(figures[0]).toContain(
+      '<span class="docs-bench-name">Preact</span><span class="docs-bench-detail">preact-render-to-string 6.8.4</span>',
+    );
+    expect(figures[0]).toContain('class="docs-bench-detail">hono/jsx 5.0.3</span>');
+    expect(figures[1]).toContain('class="docs-bench-name">React</span>');
+    expect(figures[1]).toContain('class="docs-bench-detail">react-dom/server 19.3.1</span>');
+    expect(figures[4]).toContain(
+      'class="docs-bench-detail">@kitajs/html 5.0.0-next.4 · default · unescaped</span>',
+    );
     expect(html).toMatch(/class="docs-bench-value">[\d.]+ µs<\/span>/);
     expect(html.match(/class="docs-bench-grid [^"]+" aria-hidden="true"/g)).toHaveLength(3);
 
@@ -79,7 +99,8 @@ describe("SSG build", () => {
       expect(htmlRows).toHaveLength(rowCount + 1);
       expect(markdownRows).toEqual(htmlRows);
     }
-    expect(markdown).toContain("means Vincle is faster; below 1× means Vincle is slower.");
+    expect(markdown).toContain("so Vincle is always 100%.");
+    expect(markdown).toContain("above 1× Vincle is faster");
     expect(markdown).toContain("time per page derives from that rounded figure.");
     expect(markdown).toContain("The timings are in microseconds (µs) for both runtimes.");
   });

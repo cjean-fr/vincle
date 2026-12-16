@@ -1,3 +1,4 @@
+import "./benchmark-charts.js";
 import "./highlight/client.js";
 import "./nav/client.js";
 import "./nav/prefetch.js";
