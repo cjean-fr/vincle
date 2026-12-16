@@ -9,16 +9,16 @@ import { it, expect } from "bun:test";
  * the demo relies on: shell with its fallback first, patch second.
  * Keep the two in sync when the demo changes.
  */
-async function findResults() {
-  await new Promise((resolve) => setTimeout(resolve, 20));
+function findResults() {
   return [
     { title: "Getting started", href: "/guide/getting-started/installation" },
     { title: "Building a static site", href: "/guide/getting-started/first-site" },
   ];
 }
 
-async function Results() {
-  const items = await findResults();
+async function Results({ ready }: { ready: Promise<void> }) {
+  await ready;
+  const items = findResults();
   return (
     <ul>
       {items.map((item) => (
@@ -30,13 +30,13 @@ async function Results() {
   );
 }
 
-function Page() {
+function Page({ ready }: { ready: Promise<void> }) {
   return (
     <html lang="en">
       <body>
         <h3>Search results</h3>
         <Defer fallback={<p>Loading results…</p>}>
-          <Results />
+          <Results ready={ready} />
         </Defer>
       </body>
     </html>
@@ -44,13 +44,16 @@ function Page() {
 }
 
 it("sends the shell with its fallback before the deferred results patch", async () => {
-  const stream = renderToStream(() => <Page />, NativeAdapter);
-  const chunks: string[] = [];
-  for await (const chunk of stream) chunks.push(chunk);
-
-  expect(chunks.length).toBeGreaterThanOrEqual(2);
-  const shell = chunks[0]!;
-  const rest = chunks.slice(1).join("");
+  const gate = Promise.withResolvers<void>();
+  const stream = renderToStream(() => <Page ready={gate.promise} />, NativeAdapter);
+  const iterator = stream[Symbol.asyncIterator]();
+  const first = await iterator.next();
+  gate.resolve();
+  const shell = first.value ?? "";
+  let rest = "";
+  for (let next = await iterator.next(); !next.done; next = await iterator.next()) {
+    rest += next.value;
+  }
   // Shell: the fallback is in place, the results are not there yet.
   expect(shell).toContain("Search results");
   expect(shell).toContain("Loading results…");

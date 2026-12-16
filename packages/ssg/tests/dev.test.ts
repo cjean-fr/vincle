@@ -1,23 +1,45 @@
 import { expect, test, spyOn } from "bun:test";
+import { once } from "node:events";
 import fs from "node:fs";
 import { mkdtemp, mkdir, writeFile, readFile, lstat, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createServer, isRunnableDevEnvironment } from "vite";
+import { createServer, isRunnableDevEnvironment, type ViteDevServer } from "vite";
 
 import type { AssetIntegration, PageContext } from "../src/types.js";
 
 import { dev } from "../src/dev.js";
 import { createModuleLoader } from "../src/modules.js";
 
-async function waitForText(url: string, text: string) {
-  let html = "";
-  for (let i = 0; i < 100; i++) {
-    html = await (await fetch(url)).text();
-    if (html.includes(text)) break;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+function observePublication(vite: ViteDevServer, published: () => void) {
+  const logger = vite.config.logger;
+  const info = logger.info.bind(logger);
+  return spyOn(logger, "info").mockImplementation((message, options) => {
+    info(message, options);
+    // The dev server reports publication after updating the served files.
+    if (/^\[vincle\/ssg\] \d+ pages? generated\b/.test(message)) published();
+  });
+}
+
+async function waitForText(
+  vite: ViteDevServer,
+  url: string,
+  text: string,
+  edit: () => Promise<void>,
+) {
+  let published = Promise.withResolvers<void>();
+  const log = observePublication(vite, () => published.resolve());
+  try {
+    await edit();
+    for (;;) {
+      await published.promise;
+      published = Promise.withResolvers<void>();
+      const html = await (await fetch(url)).text();
+      if (html.includes(text)) return html;
+    }
+  } finally {
+    log.mockRestore();
   }
-  return html;
 }
 
 test("serves generated outputs, injects Vite, rebuilds watched sources and retains the last successful output", async () => {
@@ -44,14 +66,11 @@ test("serves generated outputs, injects Vite, rebuilds watched sources and retai
     const initial = await (await fetch(url)).text();
     expect(initial).toContain("first");
     expect(initial).toContain("/@vite/client");
-    await writeFile(source, 'export default "<html><head></head><body>second</body></html>"');
-    let updated = "";
-    for (let i = 0; i < 100; i++) {
-      updated = await (await fetch(url)).text();
-      if (updated.includes("second")) break;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    expect(updated).toContain("second");
+    expect(
+      await waitForText(server.vite, url, "second", () =>
+        writeFile(source, 'export default "<html><head></head><body>second</body></html>"'),
+      ),
+    ).toContain("second");
     await writeFile(path.join(root, "src/data.json.ts"), 'export default "data"');
     await server.rebuild();
     expect(await (await fetch(url + "data.json")).text()).toBe("data");
@@ -96,8 +115,11 @@ test("dev follows linked pages and refreshes target-side relative imports", asyn
     const initial = await (await fetch(url)).text();
     expect(initial).toContain("first-target");
     expect(initial).not.toContain("first-link");
-    await writeFile(target, 'export const label = "second-target";');
-    expect(await waitForText(url, "second-target")).toContain("second-target");
+    expect(
+      await waitForText(server.vite, url, "second-target", () =>
+        writeFile(target, 'export const label = "second-target";'),
+      ),
+    ).toContain("second-target");
   } finally {
     await server.close();
     await rm(root, { recursive: true, force: true });
@@ -132,8 +154,11 @@ test("linked compiled MDX uses target identity by default and invalidates its ta
     const initial = await (await fetch(url)).text();
     expect(initial).toContain("first-target");
     expect(initial).not.toContain("first-link");
-    await writeFile(target, 'export const label = "second-target";');
-    expect(await waitForText(url, "second-target")).toContain("second-target");
+    expect(
+      await waitForText(server.vite, url, "second-target", () =>
+        writeFile(target, 'export const label = "second-target";'),
+      ),
+    ).toContain("second-target");
   } finally {
     await server.close();
     await rm(root, { recursive: true, force: true });
@@ -209,8 +234,11 @@ test("preserveSymlinks keeps compiled MDX identity and imports on the link side"
     const initial = await (await fetch(url)).text();
     expect(initial).toContain("first-link");
     expect(initial).not.toContain("first-target");
-    await writeFile(linkSide, 'export const label = "second-link";');
-    expect(await waitForText(url, "second-link")).toContain("second-link");
+    expect(
+      await waitForText(server.vite, url, "second-link", () =>
+        writeFile(linkSide, 'export const label = "second-link";'),
+      ),
+    ).toContain("second-link");
   } finally {
     await server.close();
     await rm(root, { recursive: true, force: true });
@@ -792,14 +820,11 @@ test("Vite restart invalidates rendered pages and reattaches the source watcher"
     await server.vite.restart();
     await server.rebuild();
     expect(await (await fetch(url())).text()).toContain("after");
-    await writeFile(source, 'export default "watched after restart"');
-    let text = "";
-    for (let i = 0; i < 100; i++) {
-      text = await (await fetch(url())).text();
-      if (text.includes("watched after restart")) break;
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    expect(text).toContain("watched after restart");
+    expect(
+      await waitForText(server.vite, url(), "watched after restart", () =>
+        writeFile(source, 'export default "watched after restart"'),
+      ),
+    ).toContain("watched after restart");
   } finally {
     await server.close();
     await rm(root, { recursive: true, force: true });
@@ -825,6 +850,7 @@ test("watches declared external data and catches edits arriving during publicati
   const gate = new Promise<void>((r) => {
     release = r;
   });
+  const readyForEdit = Promise.withResolvers<void>();
   const server = await dev({
     root,
     plugins: [
@@ -842,22 +868,43 @@ test("watches declared external data and catches edits arriving during publicati
     vite: {
       configFile: false,
       logLevel: "silent",
-      server: { host: "127.0.0.1", port: 0, watch: { usePolling: true, interval: 30 } },
+      server: {
+        host: "127.0.0.1",
+        port: 0,
+        watch: { usePolling: true, interval: 30, ignoreInitial: false },
+      },
+      plugins: [
+        {
+          name: "observe-external-file-watch",
+          configureServer(vite) {
+            let builds = 0;
+            let addedAfter: number | undefined;
+            const onAdd = (file: string) => {
+              if (path.resolve(file) === input) addedAfter = builds;
+            };
+            vite.watcher.on("add", onAdd);
+            const log = observePublication(vite, () => {
+              builds++;
+              // ignoreInitial:false also schedules a rebuild on add. Wait for
+              // that startup publication before editing the already watched file.
+              if (addedAfter === undefined || builds < Math.max(2, addedAfter + 1)) return;
+              vite.watcher.off("add", onAdd);
+              log.mockRestore();
+              readyForEdit.resolve();
+            });
+          },
+        },
+      ],
     },
   });
   const address = server.vite.httpServer!.address();
   if (!address || typeof address === "string") throw new Error("Expected HTTP server");
   const base = `http://127.0.0.1:${address.port}/`;
   try {
-    await new Promise((r) => setTimeout(r, 100));
-    await writeFile(input, "SECOND-DATA");
-    let html = "";
-    for (let i = 0; i < 100; i++) {
-      html = await (await fetch(base)).text();
-      if (html.includes("SECOND-DATA")) break;
-      await new Promise((r) => setTimeout(r, 30));
-    }
-    expect(html).toContain("SECOND-DATA");
+    await readyForEdit.promise;
+    expect(
+      await waitForText(server.vite, base, "SECOND-DATA", () => writeFile(input, "SECOND-DATA")),
+    ).toContain("SECOND-DATA");
     gated = true;
     const pending = server.rebuild();
     await entered;
@@ -952,9 +999,30 @@ test("ENOSPC switches dev to polling and excludes private tooling directories", 
   await writeFile(path.join(root, ".aws/cache/unused.json"), "{}");
   const file = path.join(root, "src/index.ts");
   await writeFile(file, 'export default "<html><body>before limit</body></html>"');
+  const restarted = Promise.withResolvers<void>();
   const server = await dev({
     root,
-    vite: { configFile: false, logLevel: "silent", server: { port: 0 } },
+    vite: {
+      configFile: false,
+      logLevel: "silent",
+      server: { port: 0 },
+      plugins: [
+        {
+          name: "observe-polling-restart",
+          configureServer(vite) {
+            if (!vite.config.server.watch || !vite.config.server.watch.usePolling) return;
+            const published = Promise.withResolvers<void>();
+            const log = observePublication(vite, () => published.resolve());
+            const listening = once(vite.httpServer!, "listening");
+            const ready = once(vite.watcher, "ready");
+            // Do not let the recovery rebuild itself pick up the test edit.
+            void Promise.all([listening, ready, published.promise])
+              .finally(() => log.mockRestore())
+              .then(() => restarted.resolve(), restarted.reject);
+          },
+        },
+      ],
+    },
   });
   try {
     server.vite.watcher.emit(
@@ -963,26 +1031,18 @@ test("ENOSPC switches dev to polling and excludes private tooling directories", 
         code: "ENOSPC",
       }),
     );
-    for (let i = 0; i < 100; i++) {
-      if (server.vite.config.server.watch && server.vite.config.server.watch.usePolling) break;
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
+    await restarted.promise;
     expect(server.vite.config.server.watch && server.vite.config.server.watch.usePolling).toBe(
       true,
     );
-    for (let i = 0; i < 100 && !server.vite.httpServer?.listening; i++)
-      await new Promise((resolve) => setTimeout(resolve, 25));
     const address = server.vite.httpServer!.address();
     if (!address || typeof address === "string") throw new Error("Expected restarted HTTP server");
     const url = `http://127.0.0.1:${address.port}/`;
-    await writeFile(file, 'export default "<html><body>after limit</body></html>"');
-    let html = "";
-    for (let i = 0; i < 100; i++) {
-      html = await (await fetch(url)).text();
-      if (html.includes("after limit")) break;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    expect(html).toContain("after limit");
+    expect(
+      await waitForText(server.vite, url, "after limit", () =>
+        writeFile(file, 'export default "<html><body>after limit</body></html>"'),
+      ),
+    ).toContain("after limit");
     const activeWatcher = server.vite.watcher;
     await server.close();
     expect(Object.keys(activeWatcher.getWatched())).toHaveLength(0);
@@ -1205,14 +1265,11 @@ test("dev rebuilds when a declared asset watch file changes", async () => {
     if (!address || typeof address === "string") throw new Error("Expected HTTP server");
     const url = `http://127.0.0.1:${address.port}/`;
     expect(await (await fetch(url)).text()).toContain("FIRST-ASSET");
-    await writeFile(watchFile, "SECOND-ASSET");
-    let html = "";
-    for (let i = 0; i < 100; i++) {
-      html = await (await fetch(url)).text();
-      if (html.includes("SECOND-ASSET")) break;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    expect(html).toContain("SECOND-ASSET");
+    expect(
+      await waitForText(server.vite, url, "SECOND-ASSET", () =>
+        writeFile(watchFile, "SECOND-ASSET"),
+      ),
+    ).toContain("SECOND-ASSET");
   } finally {
     await server.close();
     await rm(root, { recursive: true, force: true });
@@ -1284,14 +1341,11 @@ test("re-adds declared asset watch paths after a Vite restart", async () => {
     // A restart replaces the watcher; only configureServer re-adds declared asset paths.
     await server.vite.restart();
     await server.rebuild();
-    await writeFile(watchFile, "AFTER-RESTART");
-    let html = "";
-    for (let i = 0; i < 100; i++) {
-      html = await (await fetch(url)).text();
-      if (html.includes("AFTER-RESTART")) break;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    expect(html).toContain("AFTER-RESTART");
+    expect(
+      await waitForText(server.vite, url, "AFTER-RESTART", () =>
+        writeFile(watchFile, "AFTER-RESTART"),
+      ),
+    ).toContain("AFTER-RESTART");
   } finally {
     await server.close();
     await rm(root, { recursive: true, force: true });
@@ -1326,8 +1380,11 @@ test("preserveSymlinks keeps link-side imports and their invalidation", async ()
     if (!address || typeof address === "string") throw new Error("Expected listening server");
     const url = `http://127.0.0.1:${address.port}/linked/`;
     expect(await (await fetch(url)).text()).toContain("first-link");
-    await writeFile(linkSide, 'export const label = "second-link";');
-    expect(await waitForText(url, "second-link")).toContain("second-link");
+    expect(
+      await waitForText(server.vite, url, "second-link", () =>
+        writeFile(linkSide, 'export const label = "second-link";'),
+      ),
+    ).toContain("second-link");
   } finally {
     await server.close();
     await rm(root, { recursive: true, force: true });

@@ -31,6 +31,42 @@
   },
   "overrides": [
     {
+      "files": [
+        "**/*.test.{js,jsx,cjs,mjs,ts,tsx,cts,mts}",
+        "**/*.spec.{js,jsx,cjs,mjs,ts,tsx,cts,mts}"
+      ],
+      "rules": {
+        "eslint/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "CallExpression:is([callee.object.name=\"Bun\"], [callee.object.object.name=\"globalThis\"][callee.object.property.name=\"Bun\"]):is([callee.property.name=/^sleep(Sync)?$/], [callee.property.value=/^sleep(Sync)?$/])",
+            "message": "Wait for the event or state, or advance a controlled clock."
+          },
+          {
+            "selector": "NewExpression[callee.name=\"Promise\"] CallExpression:is([callee.name=\"setTimeout\"], [callee.object.name=/^(globalThis|window)$/]:is([callee.property.name=\"setTimeout\"], [callee.property.value=\"setTimeout\"])):not([arguments.0.name=\"reject\"]):not(:has(CallExpression[callee.name=\"reject\"]))",
+            "message": "Wait for the event or state, or advance a controlled clock."
+          }
+        ],
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:timers/promises",
+                "importNames": ["setTimeout"],
+                "message": "Wait for the event or state, or advance a controlled clock."
+              },
+              {
+                "name": "timers/promises",
+                "importNames": ["setTimeout"],
+                "message": "Wait for the event or state, or advance a controlled clock."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["apps/bench/**"],
       "rules": {
         "@vincle/no-react-imports": "off",

@@ -1,17 +1,14 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mock } from "node:test";
 
 import { createTimeoutSignal } from "./timeout.js";
 
-/**
- * Deliberately wide margin between the armed delay and the wait: the suite
- * also runs under Mutator, with parallel sessions, where a contended core skews
- * timers. A test chasing the millisecond would fail there with no mutant to
- * blame.
- */
 const ARM_MS = 10;
-const OBSERVE_MS = 80;
 
 describe("createTimeoutSignal", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout"] }));
+  afterEach(() => mock.timers.reset());
+
   describe("without a timeout", () => {
     it("hands back the request signal itself, so the caller keeps one identity", () => {
       const request = new AbortController();
@@ -31,11 +28,11 @@ describe("createTimeoutSignal", () => {
       expect(signal.reason).toBe(reason);
     });
 
-    it("substitutes a signal that never aborts when there is no request either", async () => {
+    it("substitutes a signal that never aborts when there is no request either", () => {
       const { signal } = createTimeoutSignal(undefined, undefined, "t");
 
       expect(signal.aborted).toBe(false);
-      await Bun.sleep(OBSERVE_MS);
+      mock.timers.tick(ARM_MS);
       expect(signal.aborted).toBe(false);
     });
 
@@ -53,14 +50,15 @@ describe("createTimeoutSignal", () => {
     it("does not abort before the delay elapses", () => {
       const { signal, cleanup } = createTimeoutSignal(ARM_MS, undefined, "t");
 
+      mock.timers.tick(ARM_MS - 1);
       expect(signal.aborted).toBe(false);
       cleanup();
     });
 
-    it("aborts once the delay elapses, naming the entry and the delay", async () => {
+    it("aborts once the delay elapses, naming the entry and the delay", () => {
       const { signal, cleanup } = createTimeoutSignal(ARM_MS, undefined, "hero");
 
-      await Bun.sleep(OBSERVE_MS);
+      mock.timers.tick(ARM_MS);
 
       expect(signal.aborted).toBe(true);
       expect((signal.reason as Error).message).toBe(
@@ -71,13 +69,13 @@ describe("createTimeoutSignal", () => {
       cleanup();
     });
 
-    it("combines with the request signal instead of replacing it", async () => {
+    it("combines with the request signal instead of replacing it", () => {
       const request = new AbortController();
       const { signal, cleanup } = createTimeoutSignal(ARM_MS, request.signal, "t");
 
       expect(signal).not.toBe(request.signal);
 
-      await Bun.sleep(OBSERVE_MS);
+      mock.timers.tick(ARM_MS);
 
       expect(signal.aborted).toBe(true);
       expect(request.signal.aborted).toBe(false);
@@ -96,21 +94,21 @@ describe("createTimeoutSignal", () => {
       cleanup();
     });
 
-    it("disarms the timer on cleanup, so a finished entry never aborts", async () => {
+    it("disarms the timer on cleanup, so a finished entry never aborts", () => {
       const { signal, cleanup } = createTimeoutSignal(ARM_MS, undefined, "t");
 
       cleanup();
-      await Bun.sleep(OBSERVE_MS);
+      mock.timers.tick(ARM_MS);
 
       expect(signal.aborted).toBe(false);
     });
 
-    it("disarms the combined timer too, leaving the request free to abort later", async () => {
+    it("disarms the combined timer too, leaving the request free to abort later", () => {
       const request = new AbortController();
       const { signal, cleanup } = createTimeoutSignal(ARM_MS, request.signal, "t");
 
       cleanup();
-      await Bun.sleep(OBSERVE_MS);
+      mock.timers.tick(ARM_MS);
       expect(signal.aborted).toBe(false);
 
       const reason = new Error("late");
@@ -119,10 +117,11 @@ describe("createTimeoutSignal", () => {
       expect(signal.reason).toBe(reason);
     });
 
-    it("treats 0 as a real delay rather than an absent one", async () => {
+    it("treats 0 as a real delay rather than an absent one", () => {
       const { signal, cleanup } = createTimeoutSignal(0, undefined, "zero");
 
-      await Bun.sleep(OBSERVE_MS);
+      expect(signal.aborted).toBe(false);
+      mock.timers.tick(1);
 
       expect(signal.aborted).toBe(true);
       expect((signal.reason as Error).message).toBe(

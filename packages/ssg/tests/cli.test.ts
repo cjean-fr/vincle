@@ -68,35 +68,46 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
     });
     const exited = once(child, "exit");
     let output = "";
-    let timeout: ReturnType<typeof setTimeout>;
+    let incoming = Promise.withResolvers<void>();
+    const receive = (chunk: Buffer) => {
+      output += chunk.toString();
+      incoming.resolve();
+    };
+    child.stdout.on("data", receive);
+    child.stderr.on("data", receive);
+    const stopped = exited.then(() => {
+      throw new Error(output || "CLI dev exited early");
+    });
+    // A normal shutdown after the waits should not report an unhandled rejection.
+    void stopped.catch(() => {});
+    async function waitForOutput(pattern: RegExp, from = 0) {
+      while (!pattern.test(stripVTControlCharacters(output.slice(from)))) {
+        await Promise.race([incoming.promise, stopped]);
+        incoming = Promise.withResolvers<void>();
+      }
+    }
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      await new Promise<void>((resolve, reject) => {
+      const watchdog = new Promise<never>((_, reject) => {
         timeout = setTimeout(() => reject(new Error("CLI dev startup timed out")), 10000);
-        const receive = (chunk: Buffer) => {
-          output += chunk.toString();
-          if (stripVTControlCharacters(output).includes("Local:")) resolve();
-        };
-        child.stdout.on("data", receive);
-        child.stderr.on("data", receive);
-        child.once("error", reject);
-        child.once("exit", () => reject(new Error(output)));
       });
-      clearTimeout(timeout!);
-      const url = stripVTControlCharacters(output).match(
-        /http:\/\/(?:localhost|127\.0\.0\.1):\d+\//,
-      )?.[0];
+      const localUrl = /Local:\s+(http:\/\/(?:localhost|127\.0\.0\.1):\d+\/)/;
+      await Promise.race([waitForOutput(localUrl), watchdog]);
+      clearTimeout(timeout);
+      const url = stripVTControlCharacters(output).match(localUrl)?.[1];
       expect(url).toBeDefined();
       expect(await (await fetch(url!)).text()).toContain("CLI first");
+      let after = output.length;
       await writeFile(
         path.join(root, "src/index.ts"),
         'export default "<html><body>CLI changed</body></html>";',
       );
-      let html = "";
-      for (let i = 0; i < 100; i++) {
+      let html: string;
+      do {
+        await waitForOutput(/\[vincle\/ssg\] 1 page generated/, after);
+        after = output.length;
         html = await (await fetch(url!)).text();
-        if (html.includes("CLI changed")) break;
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
+      } while (!html.includes("CLI changed"));
       expect(html).toContain("CLI changed");
       child.kill(signal);
       await exited;
@@ -106,7 +117,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
       ).toEqual(before.toSorted());
       expect(output).not.toMatch(/page reload .*vincle-dev-/);
     } finally {
-      clearTimeout(timeout!);
+      clearTimeout(timeout);
       if (child.exitCode === null && child.signalCode === null) {
         child.kill("SIGTERM");
         await exited;

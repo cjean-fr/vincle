@@ -5,8 +5,6 @@ import { Defer, renderToStatic, renderToStream } from "../index.js";
 import { collect } from "../test-utils.js";
 import { NativeAdapter, NATIVE_POLYFILL, WebPlatformAdapter } from "./index.js";
 
-const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-
 function browser(html: string, loading = false) {
   const window = new Window({
     url: "https://app.example/page",
@@ -65,8 +63,7 @@ describe("Native template src: browser behavior", () => {
     }) as typeof page.window.fetch;
     try {
       page.start();
-      await tick();
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.requests).toEqual(["/fragments/nav.html"]);
       expect(page.document.querySelector("#loaded")?.textContent).toBe("Links");
       expect(page.document.querySelector("#fallback")).toBeNull();
@@ -80,8 +77,7 @@ describe("Native template src: browser behavior", () => {
     const page = browser('<main><template src="/nav.html"></template><footer>End</footer></main>');
     try {
       page.start();
-      await tick();
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.requests).toEqual(["/nav.html"]);
       expect(page.document.querySelector("main")?.textContent).toBe("LinksEnd");
       expect(page.document.querySelector("template")).toBeNull();
@@ -98,8 +94,7 @@ describe("Native template src: browser behavior", () => {
         "beforeend",
         '<section><template src="/nav.html" for=""></template><footer>End</footer></section>',
       );
-      await tick();
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.requests).toEqual(["/nav.html"]);
       expect(page.document.querySelector("section")?.textContent).toBe("LinksEnd");
     } finally {
@@ -114,12 +109,12 @@ describe("Native template src: browser behavior", () => {
       const patch = page.document.createElement("template");
       patch.setAttribute("for", "nav");
       page.document.body.append(patch);
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(patch.isConnected).toBe(true);
       expect(page.document.body.textContent).toBe("Loading");
       patch.innerHTML = '<nav id="loaded">Links</nav>';
       page.document.body.append(page.document.createTextNode("\n"));
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.document.querySelector("#loaded")?.textContent).toBe("Links");
       expect(patch.isConnected).toBe(false);
     } finally {
@@ -133,7 +128,6 @@ describe("Native template src: browser behavior", () => {
     );
     try {
       page.start();
-      await tick();
       expect(page.document.querySelector("p")?.textContent).toBe("Loading");
       expect(page.document.querySelector("footer")?.textContent).toBe("End");
       expect(page.document.querySelector("template")).not.toBeNull();
@@ -150,8 +144,7 @@ describe("Native template src: browser behavior", () => {
       new page.window.Response("Error page", { status: 404 })) as typeof page.window.fetch;
     try {
       page.start();
-      await tick();
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.document.querySelector("p")?.textContent).toBe("Loading");
       expect(page.document.body.textContent).not.toContain("Error page");
     } finally {
@@ -161,23 +154,20 @@ describe("Native template src: browser behavior", () => {
 
   it("fetches only once while unrelated DOM mutations arrive", async () => {
     const page = browser('<template src="/nav.html"></template>');
-    let resolve!: (response: InstanceType<typeof page.window.Response>) => void;
+    const response = Promise.withResolvers<InstanceType<typeof page.window.Response>>();
     page.window.fetch = ((url: string) => {
       page.requests.push(String(url));
-      return new Promise((done) => {
-        resolve = done;
-      });
+      return response.promise;
     }) as typeof page.window.fetch;
     try {
       page.start();
       page.document.body.append(page.document.createElement("aside"));
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       page.document.body.append(page.document.createElement("footer"));
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.requests).toEqual(["/nav.html"]);
-      resolve(new page.window.Response('<nav id="loaded">Links</nav>'));
-      await tick();
-      await tick();
+      response.resolve(new page.window.Response('<nav id="loaded">Links</nav>'));
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.document.querySelector("#loaded")?.textContent).toBe("Links");
     } finally {
       await page.close();
@@ -193,8 +183,7 @@ describe("Native template src: browser behavior", () => {
     }) as typeof page.window.fetch;
     try {
       page.start();
-      await tick();
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.document.querySelector("p")?.textContent).toBe("Loading");
       expect(page.document.querySelector("template[src]")).not.toBeNull();
     } finally {
@@ -204,16 +193,19 @@ describe("Native template src: browser behavior", () => {
 
   it("aborts a pending request when its template is disconnected", async () => {
     const page = browser('<template src="/nav.html"></template>');
-    let signal: AbortSignal | undefined;
+    const started = Promise.withResolvers<AbortSignal>();
     page.window.fetch = ((_url: string, options: RequestInit) => {
-      signal = options.signal ?? undefined;
+      started.resolve(options.signal!);
       return new Promise(() => {});
     }) as typeof page.window.fetch;
     try {
       page.start();
+      const signal = await started.promise;
+      const aborted = Promise.withResolvers<void>();
+      signal.addEventListener("abort", () => aborted.resolve(), { once: true });
       page.document.querySelector("template")!.remove();
-      await tick();
-      expect(signal?.aborted).toBe(true);
+      await aborted.promise;
+      expect(signal.aborted).toBe(true);
     } finally {
       await page.close();
     }
@@ -223,13 +215,12 @@ describe("Native template src: browser behavior", () => {
     const page = browser('<template for="nav" src="/nav.html"></template>');
     try {
       page.start();
-      await tick();
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.document.querySelector("#loaded")).toBeNull();
       const fragment = page.document.createElement("template");
       fragment.innerHTML = '<?start name="nav"><p>Loading</p><?end>';
       page.document.body.prepend(fragment.content);
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.document.querySelector("#loaded")?.textContent).toBe("Links");
       expect(page.requests).toEqual(["/nav.html"]);
     } finally {
@@ -249,9 +240,7 @@ describe("Native template src: browser behavior", () => {
     }) as typeof page.window.fetch;
     try {
       page.start();
-      await tick();
-      await tick();
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.requests).toEqual(["/outer.html", "/inner.html"]);
       expect(page.document.querySelector("section #loaded")?.textContent).toBe("Links");
     } finally {
@@ -267,10 +256,10 @@ describe("Native template src: browser behavior", () => {
         "beforeend",
         '<template for="nav"><nav id="loaded">Links</nav></template>',
       );
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.document.querySelector("#loaded")).toBeNull();
       page.document.dispatchEvent(new page.window.Event("DOMContentLoaded"));
-      await tick();
+      await page.window.happyDOM.waitUntilComplete();
       expect(page.document.querySelector("#loaded")?.textContent).toBe("Links");
     } finally {
       await page.close();
@@ -289,7 +278,6 @@ describe("Native template src: browser behavior", () => {
       );
       try {
         page.start();
-        await tick();
         expect(page.document.querySelector("#loaded")?.textContent).toBe("Links");
         expect(page.document.querySelector("footer")?.textContent).toBe("End");
         expect(page.document.querySelector("aside")).toBeNull();
@@ -304,7 +292,6 @@ describe("Native template src: browser behavior", () => {
     const page = browser('<template for="missing"><nav>Links</nav></template>');
     try {
       page.start();
-      await tick();
       expect(page.document.querySelector("template")).not.toBeNull();
       expect(page.document.querySelector("nav")).toBeNull();
     } finally {
@@ -325,7 +312,6 @@ describe("Native template src: browser behavior", () => {
     document.body.append(patch);
     try {
       page.start();
-      await tick();
       expect(document.querySelector("#loaded")?.textContent).toBe("Links");
       expect(fallback.isConnected).toBe(false);
     } finally {
@@ -339,7 +325,6 @@ describe("Native template src: browser behavior", () => {
     );
     try {
       page.start();
-      await tick();
       expect(page.document.body.textContent).toBe("LinksEnd");
     } finally {
       await page.close();
@@ -358,7 +343,6 @@ describe("Native template src: browser behavior", () => {
       );
       try {
         page.start();
-        await tick();
         expect(page.document.body.textContent).toBe(expected);
         expect(page.document.querySelector("b")?.parentElement?.tagName).toBe(
           merge === "append" || merge === "prepend" ? "SECTION" : "BODY",
@@ -384,7 +368,6 @@ describe("Native template src: browser behavior", () => {
       );
       try {
         page.start();
-        await tick();
         expect(page.document.body.textContent).toBe(expected);
         expect(page.document.querySelector("p")).toBeNull();
       } finally {
@@ -400,7 +383,6 @@ describe("Native template src: browser behavior", () => {
     );
     try {
       page.start();
-      await tick();
       const section = page.document.querySelector("section");
       expect(section).not.toBeNull();
       expect(section?.textContent).toBe("New");
@@ -420,7 +402,6 @@ describe("Native template src: browser behavior", () => {
     );
     try {
       page.start();
-      await tick();
       expect(page.document.body.textContent).toBe("New");
       expect(page.document.querySelector("p")).toBeNull();
     } finally {
@@ -439,7 +420,6 @@ describe("Native template src: browser behavior", () => {
       const page = browser(`<template src="${src}"></template>`);
       try {
         page.start();
-        await tick();
         expect(page.requests).toEqual([]);
       } finally {
         await page.close();

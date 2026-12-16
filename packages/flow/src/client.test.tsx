@@ -9,8 +9,6 @@ import { Defer } from "./index.js";
 
 const more = (window: Window) => window.document.querySelector("#more") as unknown as Element;
 
-const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
-
 function page() {
   const window = new Window({
     url: "https://app.example/",
@@ -105,43 +103,49 @@ describe("streamInto", () => {
 
   it("carries content that looks like the framing: blank lines, a closing template tag", async () => {
     const window = page();
-    const hostile =
-      "<p>a</p>\n\n\n<p>b</p><!-- </template> -->\ndata: not a field\n\n<p>&lt;/template&gt;</p>";
-    const res = await respond(() => (
-      <ul class="replies">
-        <Defer fallback={<li>wait</li>}>{async () => <li id="h">{raw(hostile)}</li>}</Defer>
-      </ul>
-    ));
-    await streamInto(more(window), res as never, "afterend");
-    await tick();
-    const li = window.document.querySelector("#h")!;
-    expect(li).not.toBeNull();
-    expect(li.innerHTML).toBe(hostile);
-    expect(window.document.body.innerHTML).not.toContain("wait");
-    window.happyDOM.abort();
+    try {
+      const hostile =
+        "<p>a</p>\n\n\n<p>b</p><!-- </template> -->\ndata: not a field\n\n<p>&lt;/template&gt;</p>";
+      const res = await respond(() => (
+        <ul class="replies">
+          <Defer fallback={<li>wait</li>}>{async () => <li id="h">{raw(hostile)}</li>}</Defer>
+        </ul>
+      ));
+      await streamInto(more(window), res as never, "afterend");
+      await waitForElement(window, "#h");
+      const li = window.document.querySelector("#h")!;
+      expect(li).not.toBeNull();
+      expect(li.innerHTML).toBe(hostile);
+      expect(window.document.body.innerHTML).not.toContain("wait");
+    } finally {
+      await window.happyDOM.abort();
+    }
   });
 
   it("splits the stream however the network cuts it", async () => {
     const window = page();
-    const res = await respond(() => (
-      <ul class="replies">
-        <Defer fallback={<li>wait</li>}>{async () => <li id="c">cut</li>}</Defer>
-      </ul>
-    ));
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    const body = new ReadableStream<Uint8Array>({
-      start(c) {
-        for (let i = 0; i < bytes.length; i += 3) c.enqueue(bytes.slice(i, i + 3));
-        c.close();
-      },
-    });
-    await streamInto(
-      more(window),
-      new Response(body, { headers: { "content-type": "text/event-stream" } }) as never,
-    );
-    await tick();
-    expect(window.document.querySelector("#c")?.textContent).toBe("cut");
-    window.happyDOM.abort();
+    try {
+      const res = await respond(() => (
+        <ul class="replies">
+          <Defer fallback={<li>wait</li>}>{async () => <li id="c">cut</li>}</Defer>
+        </ul>
+      ));
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          for (let i = 0; i < bytes.length; i += 3) c.enqueue(bytes.slice(i, i + 3));
+          c.close();
+        },
+      });
+      await streamInto(
+        more(window),
+        new Response(body, { headers: { "content-type": "text/event-stream" } }) as never,
+      );
+      await waitForElement(window, "#c");
+      expect(window.document.querySelector("#c")?.textContent).toBe("cut");
+    } finally {
+      await window.happyDOM.abort();
+    }
   });
 
   it("rejects on a response that is not ok, so the caller can follow the link", async () => {

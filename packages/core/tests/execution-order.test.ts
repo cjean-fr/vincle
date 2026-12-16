@@ -24,26 +24,27 @@ import { Scope } from "../src/scope.js";
  */
 
 const KEY = Scope.key<string>("execution-order");
-const later = <T>(value: T, ms: number): Promise<T> =>
-  new Promise((resolve) => setTimeout(() => resolve(value), ms));
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 const seedInitial = () => Scope.set(KEY, "initial");
 
 describe("siblings start left to right, then overlap", () => {
   test("a slow first sibling does not delay a fast second one", async () => {
     const calls: string[] = [];
+    const fastFinished = Promise.withResolvers<void>();
     const Slow = () => {
       calls.push("slow:start");
-      return later("slow", 20).then((v) => {
+      return fastFinished.promise.then(() => {
         calls.push("slow:end");
-        return v;
+        return "slow";
       });
     };
     const Fast = () => {
       calls.push("fast:start");
-      return later("fast", 1).then((v) => {
+      return Promise.resolve().then(() => {
         calls.push("fast:end");
-        return v;
+        fastFinished.resolve();
+        return "fast";
       });
     };
 
@@ -91,27 +92,28 @@ describe("siblings start left to right, then overlap", () => {
   });
 
   test("the first failure in time surfaces, whatever the document order", async () => {
-    const LatePositionEarlyFailure = () =>
-      later("x", 1).then(() => Promise.reject(new Error("second-in-doc")));
-    const EarlyPositionLateFailure = () =>
-      later("x", 20).then(() => Promise.reject(new Error("first-in-doc")));
-    await expect(
-      renderToString(
-        jsx("p", {
-          children: [jsx(EarlyPositionLateFailure, {}), jsx(LatePositionEarlyFailure, {})],
-        }),
-      ),
-    ).rejects.toThrow("second-in-doc");
+    const late = Promise.withResolvers<never>();
+    const First = () => late.promise;
+    const Second = async () => {
+      throw new Error("second-in-doc");
+    };
+    try {
+      await expect(
+        renderToString(jsx("p", { children: [jsx(First, {}), jsx(Second, {})] })),
+      ).rejects.toThrow("second-in-doc");
+    } finally {
+      late.reject(new Error("first-in-doc"));
+    }
   });
 
   test("a failure rejects without waiting for a sibling that never settles", async () => {
-    const Fail = () => later("x", 5).then(() => Promise.reject(new Error("fast-fail")));
+    const Fail = async () => {
+      throw new Error("fast-fail");
+    };
     const Hangs = () => new Promise<string>(() => {});
-    const t0 = Date.now();
     await expect(
       renderToString(jsx("p", { children: [jsx(Fail, {}), jsx(Hangs, {})] })),
     ).rejects.toThrow("fast-fail");
-    expect(Date.now() - t0).toBeLessThan(1000);
   });
 
   test("a late sibling rejection after the reported one is swallowed, not unhandled", async () => {
@@ -119,16 +121,21 @@ describe("siblings start left to right, then overlap", () => {
     const onUnhandled = (reason: unknown) => unhandled.push(reason);
     process.on("unhandledRejection", onUnhandled);
     try {
-      const FailEarly = () => later("x", 5).then(() => Promise.reject(new Error("reported")));
-      const FailLate = () => later("x", 40).then(() => Promise.reject(new Error("late")));
-      const Slow = () => later("slow", 60);
-      await expect(
-        renderToString(
-          jsx("p", { children: [jsx(FailEarly, {}), jsx(FailLate, {}), jsx(Slow, {})] }),
-        ),
-      ).rejects.toThrow("reported");
-      // Let the late failure and the slow sibling settle past the rejection.
-      await later(null, 120);
+      const early = Promise.withResolvers<never>();
+      const late = Promise.withResolvers<never>();
+      const slow = Promise.withResolvers<string>();
+      const FailEarly = () => early.promise;
+      const FailLate = () => late.promise;
+      const Slow = () => slow.promise;
+      const rendering = renderToString(
+        jsx("p", { children: [jsx(FailEarly, {}), jsx(FailLate, {}), jsx(Slow, {})] }),
+      );
+      early.reject(new Error("reported"));
+      await expect(rendering).rejects.toThrow("reported");
+      late.reject(new Error("late"));
+      slow.resolve("slow");
+      // Unhandled rejections are reported at the event-loop boundary.
+      await nextTurn();
       expect(unhandled).toEqual([]);
     } finally {
       process.off("unhandledRejection", onUnhandled);
@@ -140,7 +147,7 @@ describe("Scope is shared; the engine does not arbitrate sibling writes", () => 
   test("a write before the first await is visible to later siblings", async () => {
     const Writer = () => {
       Scope.set(KEY, "written");
-      return later("w(written)", 5);
+      return Promise.resolve("w(written)");
     };
     const Reader = () => Scope.get(KEY);
     expect(
@@ -156,30 +163,34 @@ describe("Scope is shared; the engine does not arbitrate sibling writes", () => 
   // the document legitimately depends on timing. Both outcomes are pinned so
   // the contract stays honest rather than silently timing-dependent.
   test("an awaited write races with sibling readers", async () => {
-    const Writer = async () => {
-      await later(null, 5);
-      Scope.set(KEY, "written");
-      return "w";
-    };
-    const Reader = (ms: number) => async () => {
-      await later(null, ms);
-      return Scope.get(KEY);
-    };
-    const renderWith = (readerDelay: number) =>
+    const renderWith = (readFirst: boolean) =>
       Scope.with(async () => {
         seedInitial();
-        return renderToString(
-          jsx("div", { children: [jsx(Writer, {}), jsx(Reader(readerDelay), {})] }),
-        );
+        const first = Promise.withResolvers<void>();
+        const Writer = async () => {
+          if (readFirst) await first.promise;
+          else await Promise.resolve();
+          Scope.set(KEY, "written");
+          if (!readFirst) first.resolve();
+          return "w";
+        };
+        const Reader = async () => {
+          if (!readFirst) await first.promise;
+          else await Promise.resolve();
+          const value = Scope.get(KEY);
+          if (readFirst) first.resolve();
+          return value;
+        };
+        return renderToString(jsx("div", { children: [jsx(Writer, {}), jsx(Reader, {})] }));
       });
-    expect(await renderWith(0)).toBe("<div>winitial</div>");
-    expect(await renderWith(50)).toBe("<div>wwritten</div>");
+    expect(await renderWith(true)).toBe("<div>winitial</div>");
+    expect(await renderWith(false)).toBe("<div>wwritten</div>");
   });
 
   test("a parent's write reaches its own children", async () => {
     const Child = () => Scope.get(KEY);
     const Parent = async () => {
-      await later(null, 1);
+      await Promise.resolve();
       Scope.set(KEY, "from-parent");
       return jsx("span", { children: jsx(Child, {}) });
     };
@@ -198,7 +209,7 @@ describe("Scope is shared; the engine does not arbitrate sibling writes", () => 
     await Scope.with(async () => {
       Scope.set(KEY, "initial");
       const Writer = async () => {
-        await later(null, 1);
+        await Promise.resolve();
         Scope.set(KEY, "written");
         return "w";
       };
@@ -209,14 +220,14 @@ describe("Scope is shared; the engine does not arbitrate sibling writes", () => 
   });
 
   test("concurrent renders stay isolated from each other", async () => {
-    const Reader = (ms: number) => async () => {
-      await later(null, ms);
+    const Reader = async () => {
+      await Promise.resolve();
       return Scope.get(KEY);
     };
     const render = (value: string) =>
       Scope.with(async () => {
         Scope.set(KEY, value);
-        return renderToString(jsx("p", { children: jsx(Reader(value.length), {}) }));
+        return renderToString(jsx("p", { children: jsx(Reader, {}) }));
       });
     expect(await Promise.all([render("aaa"), render("bb"), render("c")])).toEqual([
       "<p>aaa</p>",
@@ -346,9 +357,6 @@ describe("mixed concurrent parts", () => {
   });
 });
 
-/** Lets every task that is ready to run, run: the siblings start without any timer. */
-const settleStarts = () => new Promise<void>((resolve) => setImmediate(resolve));
-
 describe("bounded sibling window", () => {
   for (const [name, build] of orderedPaths) {
     test(`${name}: at most 1024 suspended siblings run at once, starts keep document order`, async () => {
@@ -372,7 +380,7 @@ describe("bounded sibling window", () => {
       const tag = name === "rawtext tree walk" ? "script" : "p";
       const rendering = renderToString(build(children));
       // Every sibling waits on the gate, so the window fills and nothing else starts.
-      await settleStarts();
+      await nextTurn();
       expect(starts).toEqual(Array.from({ length: 1024 }, (_, i) => i));
       gate.resolve();
       const html = await rendering;
@@ -396,12 +404,12 @@ describe("bounded sibling window", () => {
     const children = [jsx(Fail, {}), ...Array.from({ length: 1100 }, (_, i) => jsx(Child(i), {}))];
     const rendering = renderToString(jsx("p", { children }));
     // The window holds the failing sibling plus 1023 more; the rest wait for a free slot.
-    await settleStarts();
+    await nextTurn();
     failure.reject(new Error("fast-fail"));
     await expect(rendering).rejects.toThrow("fast-fail");
     gate.resolve();
     // Let the in-flight siblings settle quietly before the test ends.
-    await settleStarts();
+    await nextTurn();
     expect(starts).toEqual(Array.from({ length: 1023 }, (_, i) => i));
   });
 });

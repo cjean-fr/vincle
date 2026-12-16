@@ -1,6 +1,7 @@
 import type { VNode } from "@vincle/core";
 
 import { describe, it, expect } from "bun:test";
+import { mock } from "node:test";
 
 import type { FlowConfig } from "./types.js";
 import type { FlowEvent } from "./types.js";
@@ -161,7 +162,8 @@ describe("edge cases: streaming", () => {
     );
     const reader = stream.getReader();
     for (let i = 0; i < 10; i++) if ((await reader.read()).done) break;
-    await Bun.sleep(20);
+    // Give the producer every runnable turn without offering another read.
+    await new Promise<void>((resolve) => setImmediate(resolve));
     expect(produced).toBeLessThan(50);
     let remaining = 0;
     while (!(await reader.read()).done) remaining++;
@@ -273,10 +275,7 @@ describe("flushFragments: error propagation", () => {
   });
 });
 
-// Same wide margin as timeout.test.ts: this suite also runs under Mutator at
-// concurrency 2, where a contended core skews timers.
 const ARM_MS = 10;
-const OBSERVE_MS = 80;
 
 describe("flushFragments: timeout and AbortSignal wiring", () => {
   it("passes a real, unaborted AbortSignal to a lazy factory", async () => {
@@ -295,39 +294,62 @@ describe("flushFragments: timeout and AbortSignal wiring", () => {
   });
 
   it("routes a one-shot fragment to onError, instead of emitting it, once its timeout elapses first", async () => {
+    const started = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
     const Slow = async () => {
-      await Bun.sleep(OBSERVE_MS);
+      started.resolve();
+      await gate.promise;
       return (<div>too late</div>) as VNode;
     };
     const store = createFragmentStore(cfg);
     store.register("slow", { content: <Slow />, merge: "replace", timeout: ARM_MS });
 
     const errors: Array<{ id: string; kind: string }> = [];
-    const results = await drain(store, {
-      onError: (_err, info) => {
-        errors.push(info);
-        return (<div>timed out</div>) as VNode;
-      },
-    });
-
-    expect(errors).toEqual([{ id: "slow", kind: "fragment" }]);
-    expect(results).toHaveLength(1);
-    if (results[0]!.type === "fragment") expect(results[0]!.html).toContain("timed out");
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const draining = drain(store, {
+        onError: (_err, info) => {
+          errors.push(info);
+          return (<div>timed out</div>) as VNode;
+        },
+      });
+      await started.promise;
+      mock.timers.tick(ARM_MS);
+      const results = await draining;
+      expect(errors).toEqual([{ id: "slow", kind: "fragment" }]);
+      expect(results).toHaveLength(1);
+      if (results[0]!.type === "fragment") expect(results[0]!.html).toContain("timed out");
+    } finally {
+      mock.timers.reset();
+      gate.resolve();
+    }
   });
 
   it("applies the per-fragment timeout to a streaming factory too", async () => {
+    const secondStarted = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
     async function* slowFeed() {
       yield (<li>a</li>) as VNode;
-      await Bun.sleep(OBSERVE_MS * 4);
+      secondStarted.resolve();
+      await gate.promise;
       yield (<li>b</li>) as VNode;
     }
     const store = createFragmentStore(cfg);
     store.register("feed", { content: slowFeed(), merge: "append", timeout: ARM_MS });
 
-    const results = await drain(store);
-    const fragments = results.filter((e) => e.type === "fragment");
-    expect(fragments).toHaveLength(1);
-    if (fragments[0]!.type === "fragment") expect(fragments[0]!.html).toContain("a");
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const draining = drain(store);
+      await secondStarted.promise;
+      mock.timers.tick(ARM_MS);
+      const results = await draining;
+      const fragments = results.filter((e) => e.type === "fragment");
+      expect(fragments).toHaveLength(1);
+      if (fragments[0]!.type === "fragment") expect(fragments[0]!.html).toContain("a");
+    } finally {
+      mock.timers.reset();
+      gate.resolve();
+    }
   });
 
   it("starts a fragment that a running stream registers, without waiting for the other streams", async () => {
@@ -356,19 +378,21 @@ describe("flushFragments: timeout and AbortSignal wiring", () => {
       TurboAdapter,
     ).getReader();
     const seen: string[] = [];
-    // without the fix the nested patch waits for the idle stream, so the gate opens on a timer
-    const timer = setTimeout(() => gate.resolve(), 1000);
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value.type !== "fragment") continue;
-      seen.push(value.id);
-      if (value.id === "nested") {
-        expect(seen).not.toContain("idle");
-        gate.resolve();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value.type !== "fragment") continue;
+        seen.push(value.id);
+        if (value.id === "nested") {
+          expect(seen).not.toContain("idle");
+          gate.resolve();
+        }
       }
+    } finally {
+      gate.resolve();
+      await reader.cancel();
     }
-    clearTimeout(timer);
     expect(seen).toContain("nested");
     expect(seen).toContain("idle");
   });
@@ -379,25 +403,32 @@ it("limits active lazy factories and reports their lifecycle", async () => {
   let active = 0;
   let peak = 0;
   const phases: string[] = [];
+  const firstPair = Promise.withResolvers<void>();
   for (let i = 0; i < 8; i++) {
     store.register(`bounded-${i}`, {
       merge: "replace",
       content: async () => {
         active++;
         peak = Math.max(peak, active);
-        await Bun.sleep(2);
+        await firstPair.promise;
         active--;
         return <p>done</p>;
       },
     });
   }
-  const results = await drain(store, {
+  const draining = drain(store, {
     maxConcurrency: 2,
     onObserve: (event) => {
       phases.push(event.phase);
       expect(event.durationMs).toBeGreaterThanOrEqual(0);
     },
   });
+  try {
+    expect(active).toBe(2);
+  } finally {
+    firstPair.resolve();
+  }
+  const results = await draining;
   expect(peak).toBe(2);
   expect(results).toHaveLength(8);
   expect(phases.filter((p) => p === "start")).toHaveLength(8);
@@ -408,15 +439,23 @@ it("isolates observer failures and reports timeouts", async () => {
   const store = createFragmentStore(cfg);
   const phases: string[] = [];
   store.register("slow", { merge: "replace", content: () => new Promise(() => {}) });
-  await drain(store, {
-    defaultTimeout: 2,
-    onObserve: ({ phase }) => {
-      phases.push(phase);
-      throw new Error("metrics unavailable");
-    },
-    onError: () => <p>fallback</p>,
-  });
-  expect(phases).toEqual(["start", "timeout"]);
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const draining = drain(store, {
+      defaultTimeout: ARM_MS,
+      onObserve: ({ phase }) => {
+        phases.push(phase);
+        throw new Error("metrics unavailable");
+      },
+      onError: () => <p>fallback</p>,
+    });
+    expect(phases).toEqual(["start"]);
+    mock.timers.tick(ARM_MS);
+    await draining;
+    expect(phases).toEqual(["start", "timeout"]);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 it("rejects invalid concurrency before starting work", async () => {
