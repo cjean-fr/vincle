@@ -2,7 +2,14 @@ name: Nightly checks
 
 on:
   schedule:
-    - cron: "0 2 * * *"
+    # 03:07 Europe/Paris year-round. GitHub cron is UTC-only and has no
+    # timezone support, so both offsets are scheduled and the gate job
+    # below keeps only the one matching the current Paris offset
+    # (01:07 UTC in summer, 02:07 UTC in winter). The :07 minute avoids
+    # the top-of-hour congestion that delayed the old "0 2" schedule by
+    # 8-19 hours in December 2026; GitHub may still delay scheduled runs.
+    - cron: "7 1 * * *"
+    - cron: "7 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -13,9 +20,41 @@ env:
   VINCLE_FUZZ_OFFSET: ${{ github.run_id }}
 
 jobs:
+  # ── Gate (keep only the schedule matching the Paris offset) ─────────
+  gate:
+    name: Gate (03:07 Europe/Paris)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      proceed: ${{ steps.check.outputs.proceed }}
+    steps:
+      - name: Check schedule against the Paris offset
+        id: check
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          # Manual runs always proceed. For scheduled runs, decide from
+          # the cron that fired and the current Paris UTC offset, not
+          # from the wall-clock time: a run delayed by GitHub must
+          # still execute instead of being skipped as "not 3am".
+          if [ -z "$SCHEDULE" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          offset=$(TZ=Europe/Paris date +%z)
+          case "$SCHEDULE:$offset" in
+            "7 1 * * *:+0200"|"7 2 * * *:+0100")
+              echo "proceed=true" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "proceed=false" >> "$GITHUB_OUTPUT"
+              echo "Skipping: $SCHEDULE is not 03:07 in Paris (offset $offset)." ;;
+          esac
+
   # ── Fuzz (core differential fuzzer) ──────────────────────────────────
   fuzz:
     name: Fuzz (differential)
+    needs: gate
+    if: needs.gate.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -56,6 +95,8 @@ jobs:
   # development tools are left out. It reads the lockfile only.
   audit:
     name: Audit (production dependencies)
+    needs: gate
+    if: needs.gate.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -77,6 +118,8 @@ jobs:
   # ── Mutation (full suites) ───────────────────────────────────────────
   mutation:
     name: Mutation
+    needs: gate
+    if: needs.gate.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -120,8 +163,8 @@ jobs:
   _triage:
     name: Triage issues
     runs-on: ubuntu-latest
-    needs: [fuzz, mutation]
-    if: always()
+    needs: [gate, fuzz, mutation]
+    if: always() && needs.gate.outputs.proceed == 'true'
     permissions:
       contents: read
       issues: write
