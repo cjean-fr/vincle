@@ -151,20 +151,18 @@ processes per workload.
 
 ### Reading the kitajs column
 
-Two differences compound in that column.
-
 **It renders a different string.** `realworld` contains no character needing an
 escape, so the results there compare the same output. On any input carrying `&`
 or `<`, Vincle is doing work kitajs is not.
 
-**It uses a different architecture.** `@kitajs/html` returns a string
-immediately; Vincle builds a tree, then walks it. That tree is a cost Vincle
-chose, and every page rendered without precompilation pays it.
+**Without precompilation, `@kitajs/html` renders more pages per second.** That
+holds on all three workloads above, where Vincle runs its plain `jsx()` path.
 
-Vincle also has a [precompile transform](/integration/precompile). The separate
-100-row list benchmark checks that precompiled Vincle and both kitajs escaping
-routes produce byte-identical HTML. The default kitajs path does less work and
-is included as a reference, not as an equivalent workload.
+Vincle also has a [precompile transform](/integration/precompile), which the
+tree benchmark does not use. If you can precompile, read the separate 100-row
+list benchmark below: it checks that precompiled Vincle and both kitajs escaping
+routes produce byte-identical HTML, then times them. The default kitajs path does
+less work and is included as a reference, not as an equivalent workload.
 
 The timings are in microseconds (µs) for both runtimes. **Lower is better.**
 
