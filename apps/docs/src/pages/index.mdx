@@ -58,7 +58,7 @@ prose: false
 
   </section>
 
-<div class="docs-runtime-strip" aria-label="Supported runtimes">
+<section class="docs-runtime-strip" aria-label="Supported runtimes">
   <span>Runs on</span>
   <ul>
     <li>Node.js</li>
@@ -66,7 +66,7 @@ prose: false
     <li>Deno</li>
     <li>Cloudflare Workers</li>
   </ul>
-</div>
+</section>
 
 <section class="docs-proof" aria-label="Facts about Vincle">
   <ul class="docs-proof-list">
@@ -79,9 +79,9 @@ prose: false
     <li>
       <a href="/guide/comparison">
         <strong>1.8&times;&ndash;7.8&times;</strong>
-        <span>
+        <div>
           faster than Preact, React and Hono/jsx on three page shapes (Sept 2026, method published)
-        </span>
+        </div>
       </a>
     </li>
     <li>
@@ -179,46 +179,46 @@ prose: false
   </div>
   <div class="docs-feature-list">
     <a href="/guide/jsx/components" class="docs-feature-link">
-      <span class="docs-feature-icon" aria-hidden="true">
+      <div class="docs-feature-icon" aria-hidden="true">
         await
-      </span>
-      <span class="docs-feature-body">
+      </div>
+      <div class="docs-feature-body">
         <h3>Async components</h3>
         <p>Fetch data inside the component that needs it. Vincle awaits the tree.</p>
-      </span>
+      </div>
     </a>
     <a href="/api/core/scope" class="docs-feature-link">
-      <span class="docs-feature-icon" aria-hidden="true">
+      <div class="docs-feature-icon" aria-hidden="true">
         ctx
-      </span>
-      <span class="docs-feature-body">
+      </div>
+      <div class="docs-feature-body">
         <h3>Tree context</h3>
-        <p>
+        <div>
           Share a value with a subtree through a React-style Provider, or keep per-request state in
           a Scope.
-        </p>
-      </span>
+        </div>
+      </div>
     </a>
     <a href="/guide/security" class="docs-feature-link">
-      <span class="docs-feature-icon" aria-hidden="true">
+      <div class="docs-feature-icon" aria-hidden="true">
         &amp;
-      </span>
-      <span class="docs-feature-body">
+      </div>
+      <div class="docs-feature-body">
         <h3>HTML escaping</h3>
-        <p>
+        <div>
           Content is escaped by default, dangerous URL schemes are blocked, and function-valued
           attributes are refused.
-        </p>
-      </span>
+        </div>
+      </div>
     </a>
     <a href="/guide/jsx/elements-attributes" class="docs-feature-link">
-      <span class="docs-feature-icon" aria-hidden="true">
+      <div class="docs-feature-icon" aria-hidden="true">
         TS
-      </span>
-      <span class="docs-feature-body">
+      </div>
+      <div class="docs-feature-body">
         <h3>TypeScript support</h3>
         <p>Write components and HTML attributes with TypeScript checking your work.</p>
-      </span>
+      </div>
     </a>
   </div>
 </section>

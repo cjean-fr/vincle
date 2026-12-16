@@ -227,10 +227,9 @@ export const benchmarkCharts = defineHastPlugin({
           { className: ["docs-bench-data"] },
           element("summary", {}, `Data table: ${tableLabel}`),
           element(
-            "div",
+            "section",
             {
               className: ["docs-table-wrapper"],
-              role: "region",
               "aria-label": `Scroll ${tableLabel.toLowerCase()}`,
               tabIndex: 0,
             },

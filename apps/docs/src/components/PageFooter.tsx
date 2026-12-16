@@ -24,7 +24,10 @@ export function PageFooter() {
   return (
     <div class="docs-page-footer-wrapper mt-16">
       {hasNav && (
-        <nav class="docs-page-nav flex justify-between border-t border-[var(--docs-color-border)] pt-6">
+        <nav
+          class="docs-page-nav flex justify-between border-t border-[var(--docs-color-border)] pt-6"
+          aria-label={t("pageNavigation")}
+        >
           {prev ? (
             <a
               href={prev.href}

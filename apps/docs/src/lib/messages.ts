@@ -6,6 +6,7 @@ export const messages = {
   terminalWindow: "Terminal window",
   skipContent: "Skip to content",
   primaryNavigation: "Primary navigation",
+  pageNavigation: "Page navigation",
   sections: "Sections",
   guide: "Guide",
   integration: "Integration",

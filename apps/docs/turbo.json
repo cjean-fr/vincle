@@ -4,6 +4,10 @@
   "tasks": {
     "test": {
       "dependsOn": ["^build", "generate"]
+    },
+    "check:html": {
+      "dependsOn": ["generate"],
+      "outputs": []
     }
   }
 }

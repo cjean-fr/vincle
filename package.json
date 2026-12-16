@@ -37,7 +37,7 @@
     "bench:comparison": "bun x turbo run build --filter=@vincle/bench^... && bun apps/bench/src/update-comparison.ts",
     "indexnow": "bun apps/docs/scripts/indexnow.ts",
     "build": "turbo build",
-    "check": "turbo run check //#check:static //#check:scripts //#check:ci //#check:published-types //#check:packed",
+    "check": "turbo run check check:html //#check:static //#check:scripts //#check:ci //#check:published-types //#check:packed",
     "check:fast": "turbo run check //#check:static //#check:scripts //#check:ci //#check:published-types",
     "dev": "turbo run dev",
     "format": "turbo run format",
