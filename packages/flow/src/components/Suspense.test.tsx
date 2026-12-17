@@ -28,6 +28,7 @@ describe("Suspense: kitajs-shaped alias of Defer", () => {
               <Content />
             </Defer>
           ) : (
+            // oxlint-disable-next-line @vincle/no-suspense-rid -- exercise kitajs source compatibility
             <Suspense rid={42} fallback={<p>Loading…</p>}>
               <Content />
             </Suspense>
@@ -56,9 +57,11 @@ describe("Suspense: kitajs-shaped alias of Defer", () => {
       () => (
         <html>
           <body>
+            {/* oxlint-disable-next-line @vincle/no-suspense-rid -- exercise kitajs source compatibility */}
             <Suspense rid="req-1" fallback={<p>Slow loading</p>}>
               <Slow />
             </Suspense>
+            {/* oxlint-disable-next-line @vincle/no-suspense-rid -- exercise kitajs source compatibility */}
             <Suspense rid="req-1" fallback={<p>Fast loading</p>}>
               <Fast />
             </Suspense>

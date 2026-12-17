@@ -57,7 +57,8 @@ const response = new Response(stream.pipeThrough(new TextEncoderStream()), {
 in when ready, and an optional `catch` element or function for their errors.
 Without `catch`, a child error rejects the stream. A kitajs `rid` prop is
 accepted for source compatibility and ignored: Flow isolates each render by
-context, so no request id has to be threaded through the tree. Interpolated
+context, so no request id has to be threaded through the tree; the
+`@vincle/no-suspense-rid` lint rule flags it as removable. Interpolated
 strings are escaped by default, in the shell and in streamed fragments alike.
 
 `Defer` is the full form behind it, with named targets, merge positions,

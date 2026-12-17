@@ -5,6 +5,7 @@ import { noJavascriptUrls } from "./rules/no-javascript-urls.js";
 import { noReactHooks } from "./rules/no-react-hooks.js";
 import { noReactImports } from "./rules/no-react-imports.js";
 import { noRefs } from "./rules/no-refs.js";
+import { noSuspenseRid } from "./rules/no-suspense-rid.js";
 import { noUnsafeEventHandlers } from "./rules/no-unsafe-event-handlers.js";
 
 const rules = {
@@ -15,6 +16,7 @@ const rules = {
   "no-context": noContext,
   "no-ambiguous-html-children": noAmbiguousHtmlChildren,
   "no-refs": noRefs,
+  "no-suspense-rid": noSuspenseRid,
   "no-global-jsx-namespace": noGlobalJsxNamespace,
 };
 
@@ -52,6 +54,7 @@ const configs = {
       [`${PREFIX}/no-context`]: "error",
       [`${PREFIX}/no-ambiguous-html-children`]: "error",
       [`${PREFIX}/no-refs`]: "error",
+      [`${PREFIX}/no-suspense-rid`]: "error",
       [`${PREFIX}/no-global-jsx-namespace`]: "error",
     },
   },
