@@ -1,0 +1,3 @@
+[run]
+# Keep the SSG CLI's Node shebang portable and use Bun for this app's scripts.
+bun = true

@@ -1,12 +1,12 @@
 import { fullUrl, type SsgPlugin } from "@vincle/ssg";
 
 import type { SearchDocument } from "../_client/search-rank.js";
-import type { ResolvedSidebarItem } from "./types.js";
-import type { DocsConfig, ResolvedSidebar } from "./types.js";
+import type { SidebarPageInfo } from "./sidebar.js";
+import type { DocsConfig } from "./types.js";
 
 import docs from "../../docs.config.js";
 import ssg from "../../ssg.config.js";
-import { categoriesOf, tabFor } from "./sidebar.js";
+import { tabFor } from "./sidebar.js";
 
 const NO_TAB_ORDER_LLMS = Number.MAX_SAFE_INTEGER;
 
@@ -124,25 +124,6 @@ function htmlToText(html: string, options?: { mainOnly?: boolean }): string {
   return body.replace(/\s+/g, " ").trim();
 }
 
-/** Sidebar page order per resolved sidebar, built once: the nav's editorial order. */
-const sidebarOrders = new WeakMap<ResolvedSidebar, Map<string, number>>();
-function orderMapOf(sidebar: ResolvedSidebar): Map<string, number> {
-  const cached = sidebarOrders.get(sidebar);
-  if (cached) return cached;
-  const order = new Map<string, number>();
-  let next = 0;
-  const walk = (items: readonly ResolvedSidebarItem[]) => {
-    for (const item of items) {
-      if (item.kind === "page") {
-        if (!order.has(item.href)) order.set(item.href, next++);
-      } else walk(item.items);
-    }
-  };
-  for (const group of sidebar.groups) walk(group.items);
-  sidebarOrders.set(sidebar, order);
-  return order;
-}
-
 const NO_TAB_ORDER = Number.MAX_SAFE_INTEGER;
 
 /**
@@ -150,20 +131,16 @@ const NO_TAB_ORDER = Number.MAX_SAFE_INTEGER;
  * and a sort key following the nav's editorial order (tabs as configured,
  * sidebar order within). Pages outside any tab sort last.
  */
-async function navMetaOf(page: {
-  url: string;
-  meta: object;
-}): Promise<{ trail: string[]; order: number }> {
+function navMetaOf(page: { url: string; meta: object }): { trail: string[]; order: number } {
   const tab = tabFor(docs.tabs, page.url);
   if (!tab) return { trail: [], order: NO_TAB_ORDER };
-  const resolve = (page.meta as { documentation?: () => Promise<{ sidebar: ResolvedSidebar }> })
-    .documentation;
-  const sidebar = resolve ? (await resolve()).sidebar : null;
-  const categories = sidebar ? categoriesOf(sidebar, page.url) : [];
-  const sidebarOrder = sidebar ? (orderMapOf(sidebar).get(page.url) ?? 0) : 0;
+  const { documentationNavigation } = page.meta as {
+    documentationNavigation?: (url: string) => SidebarPageInfo | undefined;
+  };
+  const info = documentationNavigation?.(page.url);
   return {
-    trail: [tab.label, ...categories],
-    order: docs.tabs.indexOf(tab) * 1_000_000 + sidebarOrder,
+    trail: [tab.label, ...(info?.categories ?? [])],
+    order: docs.tabs.indexOf(tab) * 1_000_000 + (info?.order ?? 0),
   };
 }
 
@@ -180,7 +157,7 @@ export const documentationArtifacts: SsgPlugin = {
       const title = page.meta.title ?? page.url;
       const main = htmlToText(html, { mainOnly: true });
       const keywords = (page.meta as { keywords?: string[] }).keywords;
-      const { trail, order } = await navMetaOf(page);
+      const { trail, order } = navMetaOf(page);
       search.push({
         url: page.url,
         title,

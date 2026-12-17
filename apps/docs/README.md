@@ -5,6 +5,10 @@ bun run --cwd apps/docs generate
 bun run --cwd apps/docs preview
 ```
 
+The documentation app's `bunfig.toml` makes `bun run generate` use Bun without
+changing the SSG CLI's Node shebang. To build with Node, run `npm run generate`
+from `apps/docs`.
+
 Highlight.js colors code at build time, so the initial HTML
 already contains the token colors. No highlighting engine or language grammar
 is downloaded by the browser. Plaintext and unsupported languages stay plain.

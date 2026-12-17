@@ -1,24 +1,19 @@
 import { describe, expect, it } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
-import type { Page, PageMeta, DocsConfig, TabConfig } from "../src/lib/types.js";
+import type { Page, TabConfig } from "../src/lib/types.js";
 
 import config from "../docs.config.js";
-import {
-  categoriesOf,
-  clearMetaCache,
-  resolveNavigation,
-  resolveSidebar,
-  tabFor,
-} from "../src/lib/sidebar.js";
+import { clearMetaCache, prepareSidebars, tabFor } from "../src/lib/sidebar.js";
 
 const TABS: TabConfig[] = [
   { label: "Guide", slug: "guide" },
   { label: "API", slug: "api" },
 ];
 
-/** `resolveSidebar` ne lit que `url` et `meta.title`. */
-const page = (url: string, title: string): Page & { meta: PageMeta } =>
-  ({ url, meta: { title } }) as Page & { meta: PageMeta };
+const page = (url: string, title: string): Page => ({ url, meta: { title } }) as Page;
 
 describe("tabFor", () => {
   it("matches the first segment", () => {
@@ -36,99 +31,80 @@ describe("tabFor", () => {
   });
 });
 
-describe("resolveSidebar", () => {
-  const pages = [
-    page("/guide/introduction", "Introduction"),
-    page("/guide/security", "Security"),
-    page("/api/core/raw", "raw"),
-    page("/privacy", "Privacy"),
-  ];
-  const withPages = (): DocsConfig => ({ ...config, tabs: TABS });
+describe("prepareSidebars", () => {
+  it("indexes visible pages by tab in editorial order and keeps activity local to each page", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "vincle-docs-sidebar-"));
+    try {
+      await mkdir(path.join(directory, "guide/topic"), { recursive: true });
+      await writeFile(
+        path.join(directory, "guide/_meta.json"),
+        JSON.stringify({
+          topic: { label: "Topic", collapsed: true, order: 0 },
+          hide: { hidden: true },
+        }),
+      );
+      const sidebars = await prepareSidebars({ ...config, pages: directory, tabs: TABS }, [
+        page("/guide/start", "Start"),
+        page("/guide/topic", "Topic index"),
+        page("/guide/topic/deep/details", "Details"),
+        page("/guide/hide", "Hidden"),
+        page("/api/core/raw", "raw"),
+        page("/privacy", "Privacy"),
+      ]);
+      const guide = sidebars.get("guide")!;
+      const details = "/guide/topic/deep/details";
+      expect(guide.firstHref).toBe(details);
+      expect(guide.pages.get(details)).toMatchObject({
+        categories: ["Topic", "Deep"],
+        order: 0,
+        prev: null,
+        next: { href: "/guide/start", label: "Start" },
+      });
+      expect(guide.pages.get("/guide/start")).toMatchObject({
+        categories: [],
+        order: 1,
+        prev: { href: details, label: "Details" },
+        next: null,
+      });
+      expect([...guide.pages.keys()]).toEqual([details, "/guide/start"]);
+      expect([...sidebars.get("api")!.pages.keys()]).toEqual(["/api/core/raw"]);
 
-  it("is empty for a page no tab owns", async () => {
-    clearMetaCache();
-    const sidebar = await resolveSidebar(withPages(), pages, "/privacy");
-    expect(sidebar.groups).toEqual([]);
-  });
-
-  it("lists the pages of the current tab, and only those", async () => {
-    clearMetaCache();
-    const sidebar = await resolveSidebar(withPages(), pages, "/guide/introduction");
-    const hrefs = JSON.stringify(sidebar.groups);
-    expect(hrefs).toContain("/guide/introduction");
-    expect(hrefs).not.toContain("/api/core/raw");
-    expect(hrefs).not.toContain("/privacy");
-  });
-
-  it("marks the current page", async () => {
-    clearMetaCache();
-    const sidebar = await resolveSidebar(withPages(), pages, "/guide/security");
-    const flat = JSON.stringify(sidebar.groups);
-    expect(flat).toContain('"current":true');
-  });
-});
-
-describe("resolveNavigation", () => {
-  it("has neither previous nor next outside the sidebar", () => {
-    const { prev, next } = resolveNavigation({ groups: [] }, "/privacy");
-    expect({ prev, next }).toEqual({ prev: null, next: null });
-  });
-
-  it("links the neighbours in reading order", () => {
-    const sidebar = {
-      groups: [
+      const detailSidebar = guide.forPage(details);
+      const startSidebar = guide.forPage("/guide/start");
+      expect(detailSidebar.groups[0]!.items).toMatchObject([
         {
-          label: null,
-          items: [
-            { kind: "page", label: "A", href: "/guide/a", current: false },
-            { kind: "page", label: "B", href: "/guide/b", current: true },
-            { kind: "page", label: "C", href: "/guide/c", current: false },
-          ],
+          label: "Topic",
+          expanded: true,
+          collapsed: false,
+          items: [{ label: "Deep", expanded: true, items: [{ href: details, current: true }] }],
         },
-      ],
-    } as Parameters<typeof resolveNavigation>[0];
-    expect(resolveNavigation(sidebar, "/guide/b")).toEqual({
-      prev: { label: "A", href: "/guide/a" },
-      next: { label: "C", href: "/guide/c" },
-    });
-  });
-});
-
-describe("categoriesOf", () => {
-  const sidebar = {
-    groups: [
-      {
-        label: null,
-        items: [
-          { kind: "page" as const, label: "Intro", href: "/a/intro", current: false },
-          {
-            kind: "category" as const,
-            label: "Outer",
-            collapsed: false,
-            expanded: false,
-            items: [
-              {
-                kind: "category" as const,
-                label: "Inner",
-                collapsed: false,
-                expanded: false,
-                items: [
-                  { kind: "page" as const, label: "Deep", href: "/a/o/i/deep", current: false },
-                ],
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
-
-  it("lists the categories leading to a page, outermost first", () => {
-    expect(categoriesOf(sidebar, "/a/o/i/deep")).toEqual(["Outer", "Inner"]);
+        { href: "/guide/start", current: false },
+      ]);
+      expect(startSidebar.groups[0]!.items).toMatchObject([
+        {
+          label: "Topic",
+          expanded: false,
+          collapsed: true,
+          items: [{ label: "Deep", expanded: false, items: [{ href: details, current: false }] }],
+        },
+        { href: "/guide/start", current: true },
+      ]);
+      expect(guide.forPage(details)).toEqual(detailSidebar);
+      expect(guide.forPage("/guide/hide").groups[0]!.items).toMatchObject([
+        { expanded: false, collapsed: true },
+        { current: false },
+      ]);
+    } finally {
+      clearMetaCache();
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
-  it("is empty for a top-level or unknown page", () => {
-    expect(categoriesOf(sidebar, "/a/intro")).toEqual([]);
-    expect(categoriesOf(sidebar, "/nowhere")).toEqual([]);
+  it("links empty tabs to their root and does not assign unrelated pages", async () => {
+    const tabs = await prepareSidebars({ ...config, tabs: TABS }, [page("/privacy", "Privacy")]);
+    const api = tabs.get("api")!;
+    expect(api.firstHref).toBe("/api");
+    expect(api.pages.size).toBe(0);
+    expect(api.forPage("/api").groups).toEqual([{ label: null, items: [] }]);
   });
 });

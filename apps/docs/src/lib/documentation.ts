@@ -4,24 +4,19 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 
 import type { DocsRenderContext } from "./context.js";
+import type { SidebarPageInfo } from "./sidebar.js";
 import type { Page } from "./types.js";
 
 import config from "../../docs.config.js";
 import { t } from "./messages.js";
 import { editUrlFor, readPageHistory } from "./page-history.js";
 import { discoverPages } from "./pages.js";
-import {
-  resolveSidebar,
-  resolveNavigation,
-  clearMetaCache,
-  readDirMeta,
-  firstPageOfTab,
-  tabFor,
-} from "./sidebar.js";
+import { clearMetaCache, readDirMeta, prepareSidebars, tabFor } from "./sidebar.js";
 
 interface Navigation {
   key: string;
-  forPage(page: Page): Promise<DocsRenderContext>;
+  forPage(page: Page): DocsRenderContext;
+  pageInfo(page: Page, url: string): SidebarPageInfo | undefined;
 }
 let navigationSnapshot: Navigation | undefined;
 
@@ -47,16 +42,6 @@ async function documentationContexts(pages: Page[]): Promise<Navigation> {
   if (new Set(published.map((page) => page.url)).size !== published.length) {
     throw new Error("[@vincle/docs] duplicate page URLs detected.");
   }
-  const resolvedTabs = await Promise.all(
-    configuration.tabs.map(async (tab) => ({
-      label:
-        tab.slug === "guide" || tab.slug === "integration" || tab.slug === "api"
-          ? t(tab.slug)
-          : tab.label,
-      slug: tab.slug,
-      href: await firstPageOfTab(configuration, pages, tab),
-    })),
-  );
   const root = path.resolve(configuration.pages);
   const directories = new Set<string>([root]);
   for (const page of pages) {
@@ -81,23 +66,37 @@ async function documentationContexts(pages: Page[]): Promise<Navigation> {
     )
     .digest("hex");
   if (navigationSnapshot?.key === key) return navigationSnapshot;
+  const sidebars = await prepareSidebars(configuration, pages);
+  const resolvedTabs = configuration.tabs.map((tab) => ({
+    label:
+      tab.slug === "guide" || tab.slug === "integration" || tab.slug === "api"
+        ? t(tab.slug)
+        : tab.label,
+    slug: tab.slug,
+    href: sidebars.get(tab.slug)?.firstHref ?? `/${tab.slug}`,
+  }));
   return (navigationSnapshot = {
     key,
-    forPage: async (page: Page) => {
-      const sidebar = await resolveSidebar(configuration, pages, page.url);
-      const { prev, next } = resolveNavigation(sidebar, page.url);
+    pageInfo(page, url) {
+      const tab = tabFor(configuration.tabs, page.url);
+      return tab ? sidebars.get(tab.slug)?.pages.get(url) : undefined;
+    },
+    forPage(page) {
+      const currentTab = tabFor(configuration.tabs, page.url);
+      const sidebar = currentTab ? sidebars.get(currentTab.slug) : undefined;
+      const links = sidebar?.pages.get(page.url);
       return {
         config: configuration,
         currentPage: page.url,
         hasMarkdownAlternate: page.file.endsWith(".mdx"),
         meta: page.meta,
-        sidebar,
-        currentTab: tabFor(configuration.tabs, page.url),
+        sidebar: sidebar?.forPage(page.url) ?? { groups: [] },
+        currentTab,
         resolvedTabs,
         lastUpdated: page.url === "/" ? siteLastUpdated : (pageDates.get(page.file) ?? null),
         editUrl: editUrlFor(configuration.editUrl, page.file),
-        prev,
-        next,
+        prev: links?.prev ?? null,
+        next: links?.next ?? null,
       };
     },
   });
@@ -119,7 +118,8 @@ export async function discoverDocumentation(
       meta: {
         ...page.meta,
         locale: "en",
-        documentation: () => navigation.forPage(page),
+        documentation: () => Promise.resolve(navigation.forPage(page)),
+        documentationNavigation: (url: string) => navigation.pageInfo(page, url),
         prose: page.meta.prose ?? (extension === ".mdx" || extension === ".md"),
         renderKey: navigation.key,
       },
