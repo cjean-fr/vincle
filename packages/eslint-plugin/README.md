@@ -37,6 +37,7 @@ recommended config, except `no-unsafe-event-handlers` (warning).
 | `no-context`                 | React context                                              |
 | `no-ambiguous-html-children` | Children plus `dangerouslySetInnerHTML` on a component     |
 | `no-refs`                    | React refs                                                 |
+| `no-suspense-rid`            | Ignored kitajs `rid` prop on `<Suspense>`                  |
 | `no-global-jsx-namespace`    | Global JSX types instead of Vincle types                   |
 
 [Documentation](https://vincle.cjean.fr) ·

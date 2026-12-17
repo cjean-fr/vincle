@@ -1,5 +1,11 @@
 # @vincle/eslint-plugin
 
+## Unreleased
+
+### Added
+
+- New rule `@vincle/no-suspense-rid` (error in `recommended`): the kitajs `rid` prop on `<Suspense>` is accepted by `@vincle/flow` for source compatibility but ignored, because Flow isolates each render by context.
+
 ## 0.10.0 — 2026-11-01
 
 ### Added

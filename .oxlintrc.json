@@ -14,6 +14,7 @@
     "@vincle/no-context": "error",
     "@vincle/no-ambiguous-html-children": "error",
     "@vincle/no-refs": "error",
+    "@vincle/no-suspense-rid": "error",
     "@vincle/no-global-jsx-namespace": "error",
     "consistent-function-scoping": "off",
     "no-underscore-dangle": ["warn", { "allow": ["__html", "__brand"] }],
