@@ -93,13 +93,13 @@ bun add @vincle/ssg
 Start with the core; each other package builds on it alone, so add one when
 its need shows up.
 
-| Package                       | What it adds                                                                                        | Documented in                                                                 |
-| ----------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `@vincle/core`                | Components rendered to an HTML string                                                               | [Guide](/guide/introduction)                                                  |
-| `@vincle/ssg` (beta)          | A static site generator: a directory of pages becomes HTML files                                    | [Integration › SSG](/integration/ssg/overview)                                |
-| `@vincle/precompile`          | A build transform that turns JSX into template literals                                             | [Integration › Precompile](/integration/precompile)                           |
-| `@vincle/eslint-plugin`       | Lint rules for what escaping cannot judge, such as `on*` handlers                                   | [README](https://github.com/cjean-fr/vincle/tree/main/packages/eslint-plugin) |
-| `@vincle/flow` (experimental) | `<Defer>`: parts of a page that arrive later, streamed or as files; tracks the partial updates spec | [Integration › Flow](/integration/flow/overview)                              |
+| Package                       | What it adds                                                                                                       | Documented in                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `@vincle/core`                | Components rendered to an HTML string                                                                              | [Guide](/guide/introduction)                                                  |
+| `@vincle/ssg` (beta)          | A static site generator: a directory of pages becomes HTML files                                                   | [Integration › SSG](/integration/ssg/overview)                                |
+| `@vincle/precompile`          | A build transform that turns JSX into template literals                                                            | [Integration › Precompile](/integration/precompile)                           |
+| `@vincle/eslint-plugin`       | Lint rules for what escaping cannot judge, such as `on*` handlers                                                  | [README](https://github.com/cjean-fr/vincle/tree/main/packages/eslint-plugin) |
+| `@vincle/flow` (experimental) | `<Suspense>` / `<Defer>`: parts of a page that arrive later, streamed or as files; tracks the partial updates spec | [Integration › Flow](/integration/flow/overview)                              |
 
 ## What the core gives you
 

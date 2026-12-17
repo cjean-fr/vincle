@@ -19,9 +19,10 @@ description: "How @vincle/flow sends the page shell immediately and delivers def
 query sets your time-to-first-byte. `@vincle/flow`, a separate package built on
 the core, breaks that coupling.
 
-You mark slow subtrees with `<Defer>`. The page shell ships
-immediately. Fragments arrive later, each as soon as it resolves. No JavaScript
-framework. No hydration. Just HTML in chunks.
+You mark slow subtrees with `<Suspense>`, or with `<Defer>` when you need its
+full form. The page shell ships immediately. Fragments arrive later, each as
+soon as it resolves. No JavaScript framework. No hydration. Just HTML in
+chunks.
 
 Want to try it first? [Open the starter in StackBlitz](https://stackblitz.com/github/cjean-fr/vincle/tree/main/examples/flow-demo): it installs and starts a streaming page in your browser. Chrome or another Chromium browser works best.
 
@@ -42,7 +43,7 @@ bun add @vincle/flow
 ## How it works
 
 ```tsx
-import { Slot, Defer, renderToStream } from "@vincle/flow";
+import { Suspense, renderToStream } from "@vincle/flow";
 import { NativeAdapter } from "@vincle/flow/adapters";
 
 declare function fetchComments(): Promise<{ text: string }[]>;
@@ -58,17 +59,14 @@ async function Comments() {
   );
 }
 
-// <Slot> declares the placeholder with fallback content in the shell.
-// <Defer> pushes the real content, which replaces it when resolved.
 function Page() {
   return (
     <html>
       <body>
         <h1>My page</h1>
-        <Slot name="comments">
-          <p>Loading comments…</p>
-        </Slot>
-        <Defer target="comments">{() => <Comments />}</Defer>
+        <Suspense fallback={<p>Loading comments…</p>}>
+          <Comments />
+        </Suspense>
       </body>
     </html>
   );
@@ -79,11 +77,11 @@ function Page() {
 const stream = renderToStream(() => <Page />, NativeAdapter);
 ```
 
-- Everything outside a `<Defer>` belongs to the shell. An `await` there delays
-  the shell, so keep slow work inside a `<Defer>`.
-- Each `<Defer>` runs on its own, and patches are sent in the order they finish,
+- Everything outside a boundary belongs to the shell. An `await` there delays
+  the shell, so keep slow work inside `<Suspense>` or `<Defer>`.
+- Each boundary runs on its own, and patches are sent in the order they finish,
   not the order they appear in the page.
-- A `<Defer>` nested in another one is sent after its parent.
+- A boundary nested in another one is sent after its parent.
 
 ## Browser support
 
@@ -129,10 +127,18 @@ has nothing to serve; it is live on vincle.cjean.fr.)
   </div>
 </div>
 
-## `<Defer>` and `<Slot>`
+## `<Suspense>`, `<Defer>` and `<Slot>`
 
-- **`<Defer>`**: defers content into a placeholder. It renders its own
-  placeholder, so it is self-sufficient
+- **`<Suspense>`**: the entry syntax, shaped like kitajs: a required
+  `fallback`, async children, and an optional `catch` element or function for
+  their errors. Without `catch`, a child error rejects the stream. A kitajs
+  `rid` prop is accepted for source compatibility and ignored: Flow isolates
+  each render by context, so no request id has to be threaded through the
+  tree. Interpolated strings are escaped by default, in streamed fragments as
+  in the shell.
+- **`<Defer>`**: the full form behind `<Suspense>`. It defers content into a
+  placeholder it renders itself, and adds named targets, merge positions,
+  timeouts and streaming children
 - **`<Slot>`**: a named placeholder, filled by a `<Defer>` that renders
   elsewhere in the tree: typically a layout reserving a spot, filled by a page
   component that cannot reach into that layout
@@ -151,6 +157,9 @@ elapses, so you can forward it to cancelable work (e.g. `fetch(url, { signal })`
 | Prop       | Applies to | Meaning                                                             |
 | ---------- | ---------- | ------------------------------------------------------------------- |
 | `name`     | `Slot`     | id of the placeholder (required)                                    |
+| `rid`      | `Suspense` | accepted for kitajs compatibility, ignored (see above)              |
+| `fallback` | `Suspense` | placeholder content shown in the shell (required)                   |
+| `catch`    | `Suspense` | element, or `(error) => element`, for async child errors            |
 | `target`   | `Defer`    | optional placeholder id; generated automatically when omitted       |
 | `fallback` | `Defer`    | placeholder content shown in the shell, replaced by the first patch |
 | `merge`    | `Defer`    | how content applies to its target (default `"replace"`)             |

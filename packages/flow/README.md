@@ -27,7 +27,7 @@ Configure JSX with `jsx: "react-jsx"` and `jsxImportSource: "@vincle/core"`.
 ## Usage
 
 ```tsx
-import { Defer, renderToStream } from "@vincle/flow";
+import { Suspense, renderToStream } from "@vincle/flow";
 import { NativeAdapter } from "@vincle/flow/adapters";
 
 async function Content() {
@@ -39,9 +39,9 @@ const stream = renderToStream(
     <html>
       <body>
         <h1>Ready immediately</h1>
-        <Defer target="content" fallback={<p>Loading…</p>}>
+        <Suspense fallback={<p>Loading…</p>}>
           <Content />
-        </Defer>
+        </Suspense>
       </body>
     </html>
   ),
@@ -53,9 +53,17 @@ const response = new Response(stream.pipeThrough(new TextEncoderStream()), {
 });
 ```
 
-`Defer` emits a placeholder and schedules its content. `Slot` declares a named
-insertion point. Use `serve` from `@vincle/flow/http` for HTTP responses, or
-`renderToStatic` for static generation.
+`Suspense` is the entry syntax: `fallback` in the shell, async children patched
+in when ready, and an optional `catch` element or function for their errors.
+Without `catch`, a child error rejects the stream. A kitajs `rid` prop is
+accepted for source compatibility and ignored: Flow isolates each render by
+context, so no request id has to be threaded through the tree. Interpolated
+strings are escaped by default, in the shell and in streamed fragments alike.
+
+`Defer` is the full form behind it, with named targets, merge positions,
+timeouts and streaming children. `Slot` declares a named insertion point. Use
+`serve` from `@vincle/flow/http` for HTTP responses, or `renderToStatic` for
+static generation.
 
 Adapters are exported from `@vincle/flow/adapters`: Native (automatic polyfill),
 Turbo, HTMX, WebPlatform (requires browser support) and ESI (static only).
