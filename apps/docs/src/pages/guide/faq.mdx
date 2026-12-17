@@ -202,7 +202,7 @@ top-level loader and no prop-drilling. `renderToString` awaits every async
 component and resolves when the whole tree has rendered. Siblings start in
 document order and overlap as soon as one awaits; their output is joined in
 document order. To send a first render before slow parts finish, use
-[`Defer` and `Slot`](/integration/flow/overview) from `@vincle/flow`.
+[`<Suspense>`](/integration/flow/overview) from `@vincle/flow`.
 
 ```tsx
 async function Page({ id }: { id: string }) {

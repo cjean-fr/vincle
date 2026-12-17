@@ -1,6 +1,6 @@
 ---
 title: Flow API reference
-description: "API reference for @vincle/flow: Defer, Slot, Style, Script, the five adapters, createAdapter, renderToStream, renderToStatic, renderFragment, serve, renderToFlowEvents, and utils."
+description: "API reference for @vincle/flow: Suspense, Defer, Slot, Style, Script, the five adapters, createAdapter, renderToStream, renderToStatic, renderFragment, serve, renderToFlowEvents, and utils."
 ---
 
 # Flow API reference
@@ -19,6 +19,37 @@ renders: see [Error handling](/api/core/error-handling).
 ## Components
 
 Components for deferring content in the HTML shell. Imported from `@vincle/flow`.
+
+### Suspense
+
+The entry syntax, shaped like kitajs: `fallback` in the shell, async
+`children` patched in when ready. It is a transparent alias of `Defer` with a
+generated target and the `replace` merge; use `Defer` for named targets, merge
+positions, timeouts and streaming children.
+
+```tsx
+import { Suspense } from "@vincle/flow";
+
+<Suspense fallback={<p>Loading dashboard…</p>} catch={(error) => <p>Failed: {String(error)}</p>}>
+  <HeavyDashboard />
+</Suspense>;
+```
+
+`catch` handles errors from the async children, not from the `fallback`
+itself. Without `catch`, a child error rejects the stream. A kitajs `rid` prop
+is accepted for source compatibility and ignored: Flow isolates each render
+by context, so no request id has to be threaded through the tree.
+Interpolated strings are escaped by default, in streamed fragments as in the
+shell.
+
+**Props:**
+
+| Prop       | Type                                               | Default | Description                                             |
+| ---------- | -------------------------------------------------- | ------- | ------------------------------------------------------- |
+| `rid`      | `number \| string`                                 | N/A     | Accepted for kitajs compatibility, ignored              |
+| `fallback` | `JSX.Element`                                      | N/A     | Placeholder content shown in the shell, required        |
+| `children` | `JSX.Element`                                      | N/A     | Async content patched in when ready                     |
+| `catch`    | `JSX.Element \| ((error: unknown) => JSX.Element)` | N/A     | Error UI for async children; absent, the stream rejects |
 
 ### Defer
 

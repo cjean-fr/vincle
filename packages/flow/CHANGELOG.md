@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- Add `<Suspense>` as the kitajs-shaped entry syntax over `<Defer>`: required
+  `fallback`, async children, optional `catch` element or function, and an
+  optional `rid` accepted for source compatibility and ignored because Flow
+  isolates renders by context. Without `catch`, a child error rejects the
+  stream. `<Defer>` remains the full form with targets, merges, timeouts and
+  streaming children.
+
 ### Changed
 
 - `serve()` encodes HTML and SSE directly into the response body without an intermediate transform stream. Wire bytes and the string and event APIs are unchanged.

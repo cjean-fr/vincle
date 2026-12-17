@@ -4,7 +4,7 @@ Flow extends Core with deferred fragments. Core renders JSX, Flow schedules work
 and emits semantic events, and adapters translate those events into client markup.
 Streaming and static generation share the fragment drain.
 
-- `src/components/` and `src/context.ts`: Slot/Defer registration and render state.
+- `src/components/` and `src/context.ts`: Suspense/Defer/Slot registration and render state.
 - `src/fragment-store.ts`, `src/fragment-runner.ts`, `src/flushFragments.ts` and
   `src/timeout.ts`: registration, execution, scheduling and cancellation.
 - `src/render.ts` and `src/create-stream.ts`: shell delivery, event encoding and
