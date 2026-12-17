@@ -56,39 +56,106 @@ export function clearMetaCache(): void {
   metaCache.clear();
 }
 
-/**
- * Build the sidebar for one tab, deriving a hierarchical tree from the
- * directory structure under the tab root, ordered and labelled by each
- * directory's `_meta.json` (falling back to page titles, then slug order).
- */
-export async function resolveSidebar(
-  config: DocsConfig,
-  pages: readonly Page[],
-  currentUrl: string,
-): Promise<ResolvedSidebar> {
-  const tab = tabFor(config.tabs, currentUrl);
-  // A page outside any tab (`/privacy`) has no navigation: falling back to the
-  // guide's sidebar would show it with no active tab to explain why.
-  if (!tab) return { groups: [] };
-  const pagesDir = path.resolve(config.pages);
-  const tabRoot = path.join(pagesDir, tab.slug);
+export interface SidebarPageInfo {
+  categories: readonly string[];
+  order: number;
+  prev: NavLink | null;
+  next: NavLink | null;
+}
 
-  const tabPages = pages.filter(
-    (p) => p.url === "/" + tab.slug || p.url.startsWith("/" + tab.slug + "/"),
-  );
+interface PreparedSidebar {
+  firstHref: string;
+  pages: ReadonlyMap<string, SidebarPageInfo>;
+  forPage(url: string): ResolvedSidebar;
+}
 
-  const root: TreeNode = {
-    name: tab.slug,
-    dir: tabRoot,
-    page: null,
-    children: new Map(),
-  };
-  for (const page of tabPages) {
-    insert(root, page);
+/** Group the catalog once, then sort and index each tab's sidebar. */
+export async function prepareSidebars(config: DocsConfig, pages: readonly Page[]) {
+  const roots = new Map<string, TreeNode>();
+  for (const { slug } of config.tabs) {
+    roots.set(slug, {
+      name: slug,
+      dir: path.resolve(config.pages, slug),
+      page: null,
+      children: new Map(),
+    });
+  }
+  for (const page of pages) {
+    const slug = page.url.split("/", 2)[1];
+    const root = slug === undefined ? undefined : roots.get(slug);
+    if (root) insert(root, page);
   }
 
-  const items = await treeToItems(root, currentUrl);
-  return { groups: [{ label: null, items }] };
+  return new Map(
+    await Promise.all(
+      [...roots].map(
+        async ([slug, root]) => [slug, indexSidebar(await treeToItems(root), `/${slug}`)] as const,
+      ),
+    ),
+  );
+}
+
+function indexSidebar(items: readonly ResolvedSidebarItem[], fallback: string): PreparedSidebar {
+  const links: { link: NavLink; categories: readonly string[]; positions: readonly number[] }[] =
+    [];
+  function visit(
+    nodes: readonly ResolvedSidebarItem[],
+    categories: readonly string[],
+    parents: readonly number[],
+  ) {
+    nodes.forEach((item, index) => {
+      const positions = [...parents, index];
+      if (item.kind === "page") {
+        const { label, href } = item;
+        links.push({ link: { label, href }, categories, positions });
+      } else {
+        visit(item.items, [...categories, item.label], positions);
+      }
+    });
+  }
+  visit(items, [], []);
+  const pages = new Map<string, SidebarPageInfo & { positions: readonly number[] }>();
+  links.forEach(({ link, categories, positions }, order) => {
+    if (pages.has(link.href)) return;
+    pages.set(link.href, {
+      categories,
+      positions,
+      order,
+      prev: links[order - 1]?.link ?? null,
+      next: links[order + 1]?.link ?? null,
+    });
+  });
+  return {
+    firstHref: links[0]?.link.href ?? fallback,
+    pages,
+    forPage(url) {
+      const positions = pages.get(url)?.positions;
+      return {
+        groups: [{ label: null, items: positions ? activate(items, positions, 0) : items }],
+      };
+    },
+  };
+}
+
+/** Only the current page and its ancestors differ from the shared sidebar. */
+function activate(
+  items: readonly ResolvedSidebarItem[],
+  positions: readonly number[],
+  depth: number,
+): readonly ResolvedSidebarItem[] {
+  const position = positions[depth]!;
+  const item = items[position]!;
+  return items.with(
+    position,
+    item.kind === "page"
+      ? { ...item, current: true }
+      : {
+          ...item,
+          collapsed: false,
+          expanded: true,
+          items: activate(item.items, positions, depth + 1),
+        },
+  );
 }
 
 /** The tab a URL belongs to: the one rule, for every caller. */
@@ -118,7 +185,7 @@ function insert(root: TreeNode, page: Page): void {
   node.page = page;
 }
 
-async function treeToItems(node: TreeNode, currentUrl: string): Promise<ResolvedSidebarItem[]> {
+async function treeToItems(node: TreeNode): Promise<ResolvedSidebarItem[]> {
   const meta = await readDirMeta(node.dir);
   const entries = [...node.children.values()];
 
@@ -139,22 +206,18 @@ async function treeToItems(node: TreeNode, currentUrl: string): Promise<Resolved
           kind: "page",
           label: label ?? child.page.meta.title,
           href: child.page.url,
-          current: child.page.url === currentUrl,
+          current: false,
         };
       }
 
       if (hasChildren) {
         // Category (directory). It may also carry an index page.
-        const childItems = await treeToItems(child, currentUrl);
-        const expanded = childItems.some(
-          (i) => (i.kind === "page" && i.current) || (i.kind === "category" && i.expanded),
-        );
         return {
           kind: "category",
           label: label ?? child.page?.meta.title ?? titleCase(child.name),
-          collapsed: entry.collapsed === true && !expanded,
-          expanded,
-          items: childItems,
+          collapsed: entry.collapsed === true,
+          expanded: false,
+          items: await treeToItems(child),
         };
       }
 
@@ -184,68 +247,4 @@ function titleCase(slug: string): string {
     .filter(Boolean)
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ");
-}
-
-/**
- * Flatten the sidebar tree into the reading order of pages for prev/next
- * navigation. Categories contribute their index page (if any) and then their
- * descendants in order.
- */
-export function resolveNavigation(
-  sidebar: ResolvedSidebar,
-  currentUrl: string,
-): { prev: NavLink | null; next: NavLink | null } {
-  const flat = flattenPages(sidebar);
-  const idx = flat.findIndex((p) => p.href === currentUrl);
-  if (idx === -1) return { prev: null, next: null };
-
-  return { prev: flat[idx - 1] ?? null, next: flat[idx + 1] ?? null };
-}
-
-function flattenPages(sidebar: ResolvedSidebar): NavLink[] {
-  const collect = (items: readonly ResolvedSidebarItem[]): NavLink[] =>
-    items.flatMap((item) =>
-      item.kind === "page" ? [{ label: item.label, href: item.href }] : collect(item.items),
-    );
-  return sidebar.groups.flatMap((group) => collect(group.items));
-}
-
-/**
- * The category labels leading to a page, outermost first: the same labels the
- * sidebar shows, so search results can say where a page lives without a second
- * copy of the navigation. Empty for a page at the tab's top level.
- */
-export function categoriesOf(sidebar: ResolvedSidebar, url: string): string[] {
-  const walk = (items: readonly ResolvedSidebarItem[], trail: string[]): string[] | null => {
-    for (const item of items) {
-      if (item.kind === "page") {
-        if (item.href === url) return trail;
-      } else {
-        const found = walk(item.items, [...trail, item.label]);
-        if (found) return found;
-      }
-    }
-    return null;
-  };
-  for (const group of sidebar.groups) {
-    const found = walk(group.items, []);
-    if (found) return found;
-  }
-  return [];
-}
-
-/**
- * Resolve the first page URL of a tab (the tab's landing target), in reading
- * order (determined by the sidebar's `_meta.json`). Falls back to the tab root
- * URL when no page exists.
- */
-export async function firstPageOfTab(
-  config: DocsConfig,
-  pages: readonly Page[],
-  tab: TabConfig,
-): Promise<string> {
-  const tabUrl = "/" + tab.slug;
-  const sidebar = await resolveSidebar(config, pages, tabUrl);
-  const flat = flattenPages(sidebar);
-  return flat[0]?.href ?? tabUrl;
 }

@@ -96,10 +96,14 @@ test("navigation render keys ignore body edits and invalidate titles, sidebar me
     );
     const reordered = await discover();
     expect(reordered[0]!.meta.renderKey).not.toBe(beforeSidebar);
-    const resolve = reordered[0]!.meta["documentation"] as () => Promise<DocsRenderContext>;
-    expect(JSON.stringify((await resolve()).sidebar).indexOf('"/guide/b"')).toBeLessThan(
-      JSON.stringify((await resolve()).sidebar).indexOf('"/guide/a"'),
-    );
+    const sidebarOrder = async (page: (typeof initial)[number]) => {
+      const resolve = page.meta["documentation"] as () => Promise<DocsRenderContext>;
+      return (await resolve()).sidebar.groups[0]!.items.map((item) =>
+        item.kind === "page" ? item.href : item.label,
+      );
+    };
+    expect(await sidebarOrder(reordered[0]!)).toEqual(["/guide/b", "/guide/a"]);
+    expect(await sidebarOrder(renamed[0]!)).toEqual(["/guide/a", "/guide/b"]);
     await put("c", "C");
     const added = await discover();
     expect(added[0]!.meta.renderKey).not.toBe(reordered[0]!.meta.renderKey);
