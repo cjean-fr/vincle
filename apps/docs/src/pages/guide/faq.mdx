@@ -85,7 +85,7 @@ description: "Answers on what Vincle is for, SSR versus SSG, React and template-
         name: "Why reject overlapping renders when isolation is unavailable?",
         acceptedAnswer: {
           "@type": "Answer",
-          text: "Mixing or leaking context data between requests or concurrent renders is a critical security and state integrity flaw. When AsyncLocalStorage is unavailable, Vincle rejects context collisions rather than exposing shared state without isolation.",
+          text: "Mixing or leaking context data between requests or concurrent renders is a critical security and state integrity flaw. Without AsyncLocalStorage, the fallback rejects scope and Provider entries while a callback of the same kind is awaiting. That guard does not isolate concurrent reads; enable AsyncLocalStorage for overlapping renders.",
         },
       },
       {
@@ -242,9 +242,10 @@ scheme. See the [Security model](/guide/security).
 ## Why reject overlapping renders when isolation is unavailable?
 
 Mixing or leaking context data between requests or concurrent renders is a
-critical security and state integrity flaw. When `AsyncLocalStorage` is
-unavailable, Vincle rejects context collisions rather than exposing shared state
-without isolation.
+critical security and state integrity flaw. Without `AsyncLocalStorage`, the
+fallback rejects scope and Provider entries while a callback of the same kind
+is awaiting. That guard does not isolate concurrent reads; enable
+`AsyncLocalStorage` for overlapping renders.
 
 ## Can I use Vincle for streaming HTML?
 
