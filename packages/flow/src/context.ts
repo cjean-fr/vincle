@@ -109,13 +109,18 @@ export function pendingMarks(slots: SlotState, id: string): [string, string] {
  * placeholder: dropped when a slot of its id was rendered, unwrapped otherwise.
  * Ids are unique per render, so each open mark has one close mark.
  */
-export async function renderFlow(node: Parameters<typeof renderToString>[0]): Promise<string> {
-  let html = await renderToString(node);
-  // Checked before the scope is read, like the slot marks below: a render
-  // with no flow scope carries no asset marks either.
-  if (html.includes(ASSET_MARK_PREFIX)) {
-    html = await resolveAssets(html, Scope.get(Flow).assets);
-  }
+export async function renderFlow(
+  node: Parameters<typeof renderToString>[0],
+  signal?: AbortSignal,
+): Promise<string> {
+  const html = settlePlaceholders(await renderToString(node));
+  // Settle placeholders first: an asset in a discarded fallback never emits.
+  return html.includes(ASSET_MARK_PREFIX)
+    ? resolveAssets(html, Scope.get(Flow).assets, signal)
+    : html;
+}
+
+function settlePlaceholders(html: string): string {
   if (!html.includes(MARK_PREFIX)) return html;
   const { slots } = Scope.get(Flow);
   const open = `<!--${slots.mark}:`;

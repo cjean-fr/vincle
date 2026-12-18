@@ -131,8 +131,10 @@ const childHtml = await Scope.with(async () => {
 ## Runtime support
 
 Both stores use `globalThis.AsyncLocalStorage` or `node:async_hooks`. Without
-either, they warn and support one render at a time (async included): a second
-render entering a Provider or `Scope.with` while the first is in flight is
-refused. A concurrent render that reads a context without entering one may see
-the in-flight render's values. Enable `AsyncLocalStorage` for concurrent
+either, each uses its own synchronous fallback store and warns. The store
+rejects new entries while one of its callbacks is awaiting, even within the
+same render. This can affect sibling Providers if the first has an async
+child, or a Provider entered after an `await`. Synchronous nesting still works. A
+concurrent render that reads a context without entering one may see the
+in-flight render's values. Enable `AsyncLocalStorage` for concurrent
 rendering.

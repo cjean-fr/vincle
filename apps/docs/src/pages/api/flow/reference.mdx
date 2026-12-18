@@ -122,10 +122,15 @@ function Page() {
 
 ### Style / Script: asset emission
 
-`<Style>` and `<Script>` emit their tag where they stand, once per `name`: the
-first occurrence _in the document_ wins, later ones render nothing, even when a
-later occurrence finishes rendering first (siblings are concurrent). Only the
-winning occurrence's content factory is evaluated.
+`<Style>` and `<Script>` emit their tag where they stand, once per `name`.
+Within a single tree, the shell or one fragment, the first occurrence _in the
+document_ wins, later ones render nothing, even when a later occurrence
+finishes rendering first (siblings are concurrent). The shell resolves its
+assets before fragments. Among fragments, the first to reserve a name can
+emit it, regardless of the fragments' order in the shell. If that fragment
+fails or is cancelled while resolving its assets, it releases its names and
+another fragment can emit them. A duplicate of a successfully resolved asset
+is skipped without evaluating its factory.
 
 ```tsx
 import { Style, Script } from "@vincle/flow/components";
@@ -142,7 +147,7 @@ const Page = () => (
 ```
 
 Both take `name` (asset id, dedup key) and `children` (text or a factory,
-evaluated only if this occurrence emits); `Script` also takes `src`, `module`
+evaluated only if this occurrence is selected for resolution); `Script` also takes `src`, `module`
 and `defer`. Fragment files written by `emitFragments` carry no
 `<style>`/`<script>`: the shell that includes them already has the assets.
 

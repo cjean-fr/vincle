@@ -15,6 +15,35 @@ import { collectEvents, collect, type FragmentEvent } from "./test-utils.js";
 const FAKE_CTX: ShellContext = { fragments: { size: 0 } };
 
 describe("renderToFlowEvents", () => {
+  it("does not lose a shared asset when another factory discards its fragment", async () => {
+    const events = await collectEvents(
+      renderToFlowEvents(
+        () => (
+          <>
+            <Defer target="broken">
+              <Style name="shared">{".broken{}"}</Style>
+              <Style name="other">
+                {async () => {
+                  throw new Error("factory failed");
+                }}
+              </Style>
+            </Defer>
+            <Defer target="healthy">
+              <Style name="shared">{".healthy{}"}</Style>
+            </Defer>
+          </>
+        ),
+        TurboAdapter,
+        { maxConcurrency: 1, onError: () => "fallback" },
+      ),
+    );
+    const fragments = events.filter((event): event is FragmentEvent => event.type === "fragment");
+    expect(fragments.find(({ id }) => id === "broken")?.html).toBe("fallback");
+    expect(fragments.find(({ id }) => id === "healthy")?.html).toBe(
+      '<style data-name="shared">.healthy{}</style>',
+    );
+  });
+
   it("closes when the request is aborted during a pending shell render", async () => {
     const started = Promise.withResolvers<void>();
     const request = new AbortController();
