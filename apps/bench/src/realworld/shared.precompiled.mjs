@@ -65,7 +65,7 @@ function vinclePlan0(v0, v1, v2) {
 var vinclePlan1D = jsxPlanDescriptor(
   [
     '<head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>',
-    '</title><meta name="description" content="A description"><meta name="keywords" content="some, keywords"><meta name="author" content="Some Author"><meta name="twitter:card" content="summary"><meta name="twitter:site" content="@site"><meta name="twitter:title" content="Title"><meta name="twitter:description" content="A description"><meta name="twitter:creator" content="@creator"><meta name="twitter:image" content="image.jpg"><meta content="Title"><meta content="website"><link rel="stylesheet" href="styles.css"><script src="script.js"></script><script src="https://cdn.jsdelivr.net/npm/axios-cache-interceptor@1/dev/index.bundle.js"></script><script src="https://cdn.jsdelivr.net/npm/axios-cache-interceptor@1/dist/index.bundle.js"></script></head>',
+    '</title><meta name="description" content="A description"><meta name="keywords" content="some, keywords"><meta name="author" content="Some Author"><meta name="twitter:card" content="summary"><meta name="twitter:site" content="@site"><meta name="twitter:title" content="Title"><meta name="twitter:description" content="A description"><meta name="twitter:creator" content="@creator"><meta name="twitter:image" content="image.jpg"><meta content="Title"><meta content="website"><link rel="stylesheet" href="styles.css"><script src="script.js"><\/script><script src="https://cdn.jsdelivr.net/npm/axios-cache-interceptor@1/dev/index.bundle.js"><\/script><script src="https://cdn.jsdelivr.net/npm/axios-cache-interceptor@1/dist/index.bundle.js"><\/script></head>',
   ],
   "t",
   [],
@@ -82,7 +82,7 @@ function vinclePlan1(v0) {
   return jsxPlanRaw(
     '<head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>' +
       t0 +
-      '</title><meta name="description" content="A description"><meta name="keywords" content="some, keywords"><meta name="author" content="Some Author"><meta name="twitter:card" content="summary"><meta name="twitter:site" content="@site"><meta name="twitter:title" content="Title"><meta name="twitter:description" content="A description"><meta name="twitter:creator" content="@creator"><meta name="twitter:image" content="image.jpg"><meta content="Title"><meta content="website"><link rel="stylesheet" href="styles.css"><script src="script.js"></script><script src="https://cdn.jsdelivr.net/npm/axios-cache-interceptor@1/dev/index.bundle.js"></script><script src="https://cdn.jsdelivr.net/npm/axios-cache-interceptor@1/dist/index.bundle.js"></script></head>',
+      '</title><meta name="description" content="A description"><meta name="keywords" content="some, keywords"><meta name="author" content="Some Author"><meta name="twitter:card" content="summary"><meta name="twitter:site" content="@site"><meta name="twitter:title" content="Title"><meta name="twitter:description" content="A description"><meta name="twitter:creator" content="@creator"><meta name="twitter:image" content="image.jpg"><meta content="Title"><meta content="website"><link rel="stylesheet" href="styles.css"><script src="script.js"><\/script><script src="https://cdn.jsdelivr.net/npm/axios-cache-interceptor@1/dev/index.bundle.js"><\/script><script src="https://cdn.jsdelivr.net/npm/axios-cache-interceptor@1/dist/index.bundle.js"><\/script></head>',
   );
 }
 var vinclePlan2D = jsxPlanDescriptor(
@@ -290,7 +290,7 @@ function render(name, purchases) {
     vinclePlan10(
       jsxPlanComponent(vinclePlanC1, "Head", ["Real World Example"]),
       jsx(Main, {
-        name,
+        name: name,
         children: vinclePlan9(
           jsxMap(purchases, (purchase) =>
             jsxPlanComponent(vinclePlanC0, "PurchaseItem", [

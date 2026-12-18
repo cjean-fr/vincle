@@ -55,14 +55,26 @@ describe("SSG build", () => {
     expect(html).not.toContain("(tree walk)");
     expect(markdown).not.toContain("(tree walk)");
     expect(figures.join("")).not.toContain("docs-bench-axis");
+    const measuredVersion = (snapshot: string, name: string) => {
+      const block = markdown
+        .split(`<div data-benchmark-snapshot="${snapshot}">`)[1]
+        ?.split("</div>")[0];
+      const version = block?.split(`\`${name}\` `)[1]?.split(/[,\s]/)[0]?.replace(/\.$/, "");
+      expect(version).toMatch(/^\d+\.\d+\.\d+/);
+      return version;
+    };
+    const preact = measuredVersion("tree", "preact-render-to-string");
+    const hono = measuredVersion("tree", "hono");
+    const react = measuredVersion("tree", "react-dom");
+    const kita = measuredVersion("precompile", "@kitajs/html");
     expect(figures[0]).toContain(
-      '<span class="docs-bench-name">Preact</span><span class="docs-bench-detail">preact-render-to-string 6.8.4</span>',
+      `<span class="docs-bench-name">Preact</span><span class="docs-bench-detail">preact-render-to-string ${preact}</span>`,
     );
-    expect(figures[0]).toContain('class="docs-bench-detail">hono/jsx 5.0.3</span>');
+    expect(figures[0]).toContain(`class="docs-bench-detail">hono/jsx ${hono}</span>`);
     expect(figures[1]).toContain('class="docs-bench-name">React</span>');
-    expect(figures[1]).toContain('class="docs-bench-detail">react-dom/server 19.3.1</span>');
+    expect(figures[1]).toContain(`class="docs-bench-detail">react-dom/server ${react}</span>`);
     expect(figures[4]).toContain(
-      'class="docs-bench-detail">@kitajs/html 5.0.0-next.4 · default · unescaped</span>',
+      `class="docs-bench-detail">@kitajs/html ${kita} · default · unescaped</span>`,
     );
     expect(html).toMatch(/class="docs-bench-value">[\d.]+ µs<\/span>/);
     expect(html.match(/class="docs-bench-grid [^"]+" aria-hidden="true"/g)).toHaveLength(3);

@@ -33,7 +33,7 @@ const START: string = "// @generated:start";
 const END: string = "// @generated:end";
 
 const format = (path: string): void => {
-  execFileSync("bunx", ["oxfmt", path], { cwd: repoRoot, stdio: "pipe" });
+  execFileSync(process.execPath, ["fmt", "--no-script", path], { cwd: repoRoot, stdio: "pipe" });
 };
 
 const require = createRequire(import.meta.url);
@@ -751,7 +751,7 @@ const content: string = [
 ].join("\n");
 
 if (CHECK) {
-  // Inside the package, so `oxfmt` resolves the same config it would for OUT,
+  // Inside the package, so `bun fmt` resolves the same config it would for OUT,
   // and dot-prefixed, so a run killed between the write and the `finally`
   // leaves nothing `tsc` picks up or `files` publishes.
   const tmp: string = join(pkgRoot, `.codegen-check-${Date.now()}.tmp.ts`);

@@ -3348,7 +3348,7 @@ export namespace JSX {
   export type ElementType = string | ((props: any) => Awaitable<Renderable>);
 
   // @generated:start
-  /* Intrinsic table: generated from @types/react 19.3.3 + csstype 3.2.4 by scripts/codegen.ts. Do not edit. */
+  /* Intrinsic table: generated from @types/react 19.3.4 + csstype 3.2.4 by scripts/codegen.ts. Do not edit. */
   type Booleanish = boolean | "true" | "false";
   type AriaRole =
     | "alert"

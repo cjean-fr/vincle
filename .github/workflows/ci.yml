@@ -45,7 +45,7 @@ jobs:
       - name: Test with nothing built or cached
         run: bun run test
 
-      - name: Lint (Bun canary, builds its plugin)
+      - name: Lint (builds the Vincle plugin)
         run: bun run lint
 
   # `bun test` proves nothing about Node, Deno or workerd, and `@vincle/core`
@@ -146,7 +146,7 @@ jobs:
       # mixes substance and form in the next diff, which costs the repository's
       # only reviewer.
       - name: Format
-        run: bunx oxfmt --check .
+        run: bun fmt --no-script --check .
 
       - name: Check
         run: bun run check
