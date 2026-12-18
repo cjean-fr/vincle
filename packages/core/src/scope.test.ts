@@ -289,6 +289,74 @@ describe("Scope", () => {
       expect(store.run(new Map(), () => "ok")).toBe("ok");
     });
 
+    it("still refuses a concurrent scope after a nested async scope settles", async () => {
+      const store = new SyncContextStore();
+      const outer: ScopeMap = new Map();
+      const nested: ScopeMap = new Map();
+      let releaseOuter!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        releaseOuter = resolve;
+      });
+      let nestedDone!: () => void;
+      const nestedSettled = new Promise<void>((resolve) => {
+        nestedDone = resolve;
+      });
+
+      // The nested async scope is entered during the outer callback's
+      // synchronous prefix, before its first `await`, so it is admitted.
+      // Its settling must not reopen the store while the outer scope is
+      // still in flight: a concurrent scope entering then would overwrite
+      // the outer scope, and the outer render would read its values.
+      const outerRun = store.run(outer, async () => {
+        await store.run(nested, async () => {
+          await Promise.resolve();
+          nestedDone();
+        });
+        await gate;
+        return store.getStore();
+      });
+
+      // Let the nested scope settle; the outer one is still awaiting.
+      await nestedSettled;
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(() => store.run(new Map(), () => "second")).toThrow(
+        /another scope was still awaiting/,
+      );
+
+      releaseOuter();
+      await expect(outerRun).resolves.toBe(outer);
+      expect(store.getStore()).toBeUndefined();
+      expect(store.run(new Map(), () => "ok")).toBe("ok");
+    });
+
+    it.each(["return", "throw", "resolve", "reject"] as const)(
+      "clears every frame when the parent closes first (%s)",
+      async (outcome) => {
+        const store = new SyncContextStore();
+        const child = new Map();
+        const gate = Promise.withResolvers<void>();
+        const stop = new Error("parent stopped");
+        const parent = () =>
+          store.run(new Map(), () => {
+            void store.run(child, () => gate.promise);
+            if (outcome === "throw") throw stop;
+            if (outcome === "reject") return Promise.reject(stop);
+            if (outcome === "resolve") return Promise.resolve();
+            return undefined;
+          });
+        if (outcome === "throw") expect(parent).toThrow(stop);
+        else if (outcome === "reject") await expect(parent()).rejects.toThrow(stop);
+        else await parent();
+
+        expect(store.getStore()).toBe(child);
+        gate.resolve();
+        await gate.promise;
+        expect(store.getStore()).toBeUndefined();
+      },
+    );
+
     it("closes the scope both when fn throws and when the promise rejects", async () => {
       const store = new SyncContextStore();
 
@@ -303,7 +371,7 @@ describe("Scope", () => {
         store.run(new Map(), () => Promise.reject(new Error("async boom"))),
       ).rejects.toThrow("async boom");
       expect(store.getStore()).toBeUndefined();
-      // …and overlapping is allowed again: `#pending` has fallen back to false.
+      // …and overlapping is allowed again: `#pending` is back to zero.
       expect(store.run(new Map(), () => "ok")).toBe("ok");
     });
   });

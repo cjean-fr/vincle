@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Close the fallback context frames in their actual settlement order, without restoring a closed scope or Provider. New entries stay blocked until all pending callbacks settle.
+
 - Fused JSX lists skip missing array entries, like native `.map()`, while still rendering entries explicitly set to `undefined`.
 - A `dangerouslySetInnerHTML` hole in a precompiled plan now lands after the start tag's closing bracket, in the synchronous path, the deferred resume and the concurrent tail. A `>` inside a static attribute value is not taken for the end of the tag.
 

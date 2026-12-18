@@ -33,18 +33,27 @@ export async function resolveAsyncLocalStorage<T>(): Promise<AsyncLocalStorageLi
   }
 }
 
+interface SyncFrame<T> {
+  store: T;
+  parent: SyncFrame<T> | undefined;
+  active: boolean;
+}
+
 /**
- * Synchronous fallback for runtimes with no `AsyncLocalStorage`: correct for
- * one render at a time, but unable to tell a nested `run()` from a second
- * concurrent render, since both enter while the first `fn` is in flight. It
- * refuses the second case rather than returning the wrong value: a render
- * leaking another request's state is a cross-request data leak no test would
- * catch, while a named error is a one-line runtime config fix.
+ * Fallback for runtimes with no `AsyncLocalStorage`. Synchronous nesting works,
+ * and a new entry is rejected while a callback has a pending promise, even
+ * inside one render. This protects entries, not arbitrary reads: use real
+ * async context isolation for concurrent renders.
  */
 export class SyncStore<T> implements AsyncLocalStorageLike<T> {
-  #current: T | undefined;
-  /** An async `fn` still in flight owns the current store. */
-  #pending = false;
+  #current: SyncFrame<T> | undefined;
+  /**
+   * Async `fn`s still in flight. A depth, not a boolean: an async `run()`
+   * nested in another's synchronous prefix is admitted before the outer
+   * `fn` has returned its promise, and its settling must not reopen the
+   * store while the outer one is still in flight.
+   */
+  #pending = 0;
   readonly #collision: string;
 
   /** `collision`: the message thrown when a second render enters mid-flight. */
@@ -53,16 +62,16 @@ export class SyncStore<T> implements AsyncLocalStorageLike<T> {
   }
 
   run<R>(store: T, fn: () => R): R {
-    if (this.#pending) throw vincleError(this.#collision, ERR_SCOPE_COLLISION);
+    if (this.#pending > 0) throw vincleError(this.#collision, ERR_SCOPE_COLLISION);
 
-    const previous = this.#current;
-    this.#current = store;
+    const frame: SyncFrame<T> = { store, parent: this.#current, active: true };
+    this.#current = frame;
 
     let result: R;
     try {
       result = fn();
     } catch (error) {
-      this.#current = previous;
+      this.#close(frame);
       throw error;
     }
 
@@ -70,10 +79,10 @@ export class SyncStore<T> implements AsyncLocalStorageLike<T> {
     // async one keeps it installed until it settles: otherwise a read after
     // the first `await` would see nothing.
     if (result instanceof Promise) {
-      this.#pending = true;
+      this.#pending++;
       const settle = (): void => {
-        this.#pending = false;
-        this.#current = previous;
+        this.#pending--;
+        this.#close(frame);
       };
       // Attached alongside rather than chained, so `fn`'s result passes through
       // untouched and the caller stays the sole recipient of a rejection.
@@ -81,11 +90,18 @@ export class SyncStore<T> implements AsyncLocalStorageLike<T> {
       return result;
     }
 
-    this.#current = previous;
+    this.#close(frame);
     return result;
   }
 
+  #close(frame: SyncFrame<T>): void {
+    frame.active = false;
+    // Only leave the current frame when it closes. A parent may have already
+    // finished, so walk past closed ancestors rather than restoring them.
+    while (this.#current && !this.#current.active) this.#current = this.#current.parent;
+  }
+
   getStore(): T | undefined {
-    return this.#current;
+    return this.#current?.store;
   }
 }
