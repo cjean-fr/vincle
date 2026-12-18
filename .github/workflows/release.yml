@@ -41,7 +41,7 @@ jobs:
       - name: Validate release commit
         run: |
           bun run lint
-          bunx oxfmt --check .
+          bun fmt --no-script --check .
           bun run check
           bun run test
 

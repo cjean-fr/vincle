@@ -190,7 +190,8 @@ for (const job of JOBS) {
     if (!emitted) throw new Error("Bun.build emitted nothing: " + JSON.stringify(built.logs));
     const js = readFileSync(join(outDir, emitted), "utf8")
       // The bundler's sourceURL marker names the temp file; the emitted module is
-      // the source of truth, the marker is noise.
+      // the source of truth, the marker is noise. Keep Bun's script-end tag
+      // escapes; only these generated fixtures opt out of no-useless-escape.
       .split("\n")
       .filter((line) => !line.includes("vincle-precompile-"))
       .join("\n");

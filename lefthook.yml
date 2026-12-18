@@ -4,9 +4,9 @@
 pre-commit:
   parallel: false
   jobs:
-    # oxfmt straight on the staged files: no lint-staged layer in between.
+    # Bun fmt straight on the staged files: no lint-staged layer in between.
     - name: format
-      run: bunx oxfmt --no-error-on-unmatched-pattern {staged_files}
+      run: bun fmt --no-script --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
 
     - name: lint

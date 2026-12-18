@@ -48,7 +48,7 @@
   "scripts": {
     "build": "tsdown",
     "check": "bun check",
-    "format": "oxfmt",
+    "format": "bun fmt --no-script",
     "test": "bun test"
   },
   "devDependencies": {

@@ -53,14 +53,14 @@
     "build": "tsdown",
     "check": "bun check",
     "coverage": "bun test --coverage --coverage-reporter=lcov",
-    "format": "oxfmt",
+    "format": "bun fmt --no-script",
     "mutation": "mutator",
     "test": "bun test"
   },
   "dependencies": {
     "@vincle/core": "workspace:^",
     "entities": "^8.1.0",
-    "magic-string": "^1.4.5",
+    "magic-string": "^1.5.1",
     "oxc-parser": "catalog:"
   },
   "devDependencies": {

@@ -70,6 +70,12 @@
       }
     },
     {
+      "files": ["apps/bench/src/**/*.precompiled.mjs"],
+      "rules": {
+        "no-useless-escape": "off"
+      }
+    },
+    {
       "files": ["apps/bench/**"],
       "rules": {
         "@vincle/no-react-imports": "off",

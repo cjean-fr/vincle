@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "format": "oxfmt",
+    "format": "bun fmt --no-script",
     "check": "bun check --no-script",
     "test": "bun test"
   }
