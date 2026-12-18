@@ -116,9 +116,8 @@ function sseEvent(html: string): string {
  * Render the page shell: run the node factory, strip closing `</body></html>`
  * tags, then apply `adapter.transformShell` if present.
  *
- * `<Style>` / `<Script>` emit their tag during the render, deduplicating against
- * `ctx.assets` as the walk reaches them, so there is no resolution pass here,
- * and so nothing to order against `transformShell`.
+ * `renderFlow` resolves the shell's asset marks before `transformShell` and
+ * before fragments can compete for asset names.
  *
  * @returns The transformed shell body (minus closing tags) and the raw closing
  *   tag, so callers can emit them as separate `shell` / `close` events.
@@ -174,9 +173,8 @@ export async function runSequence(
           await emit({ type: "shell", html: shellBody });
         }
 
-        // Fragments dedupe against the same `ctx.assets` the shell used, and they
-        // render after it, so an asset the shell already emitted is suppressed at
-        // the component and a new one is emitted: with no pass over their HTML.
+        // Fragments resolve their own asset marks against the same `ctx.assets`
+        // as the shell. The shell's assets have already been resolved.
         await flushFragments({ fragments }, emit, { ...opts, signal });
         if (opts.mode !== "fragment" && opts.mode !== "partial" && closingTag) {
           await emit({ type: "close", html: closingTag });

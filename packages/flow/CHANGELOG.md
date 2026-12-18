@@ -15,6 +15,10 @@
 
 - `serve()` encodes HTML and SSE directly into the response body without an intermediate transform stream. Wire bytes and the string and event APIs are unchanged.
 
+### Fixed
+
+- Release all of a failed fragment's asset reservations so another fragment can emit its `<Style>` or `<Script>`, including when the other fragment was already waiting for the same name.
+
 ## 0.13.1 — 2026-12-08
 
 ### Changed

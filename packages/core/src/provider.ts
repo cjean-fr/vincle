@@ -58,9 +58,9 @@ function initialize(): Promise<Store> {
 function warnSyncTreeFallback(): void {
   console.warn(
     "[vincle/core] AsyncLocalStorage is not available on this runtime - " +
-      "falling back to a synchronous tree context. One render at a time works, " +
-      "even async; a Provider entered while another render is still in flight " +
-      "will throw. See https://vincle.cjean.fr/api/core/scope",
+      "falling back to a synchronous tree context. A Provider entered while " +
+      "an async Provider is still in flight will throw, including within a " +
+      "single render. See https://vincle.cjean.fr/api/core/scope",
   );
 }
 

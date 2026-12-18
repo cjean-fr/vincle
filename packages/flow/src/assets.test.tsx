@@ -108,6 +108,81 @@ describe("resolveAssets", () => {
     expect(await resolveAssets(`<div>${second}</div>`, state)).toBe("<div></div>");
   });
 
+  it("releases a name when the winning factory fails, so a later document can emit", async () => {
+    const state = createAssetState();
+    let goodRuns = 0;
+    const bad = claimAsset(state, "x", {
+      type: "style",
+      content: async () => {
+        throw new Error("factory boom");
+      },
+      attrs: {},
+    })!;
+    await expect(resolveAssets(`<div>${bad}</div>`, state)).rejects.toThrow("factory boom");
+    expect(state.emitted.has("x")).toBe(false);
+
+    // The failed fragment's error is absorbed upstream; a later fragment
+    // carrying the same name must still emit instead of being suppressed.
+    const good = claimAsset(state, "x", {
+      type: "style",
+      content: () => {
+        goodRuns++;
+        return ".good{}";
+      },
+      attrs: {},
+    })!;
+    expect(await resolveAssets(`<div>${good}</div>`, state)).toBe(
+      '<div><style data-name="x">.good{}</style></div>',
+    );
+    expect(goodRuns).toBe(1);
+  });
+
+  it("lets a waiting document retry a name after the first factory fails", async () => {
+    const state = createAssetState();
+    const factory = Promise.withResolvers<string>();
+    const owner = claimAsset(state, "x", { ...style(""), content: () => factory.promise })!;
+    const contender = claimAsset(state, "x", style(".replacement{}"))!;
+    const failure = resolveAssets(owner, state).catch((error: unknown) => error);
+    const retry = resolveAssets(contender, state);
+    expect(state.emitted.has("x")).toBe(false);
+    factory.reject(new Error("factory failed"));
+    expect(await failure).toEqual(new Error("factory failed"));
+    expect(await retry).toBe('<style data-name="x">.replacement{}</style>');
+  });
+
+  it("lets unrelated assets resolve while overlapping documents wait for a whole set", async () => {
+    const state = createAssetState();
+    const factory = Promise.withResolvers<string>();
+    const x1 = claimAsset(state, "x", { ...style(""), content: () => factory.promise })!;
+    const y1 = claimAsset(state, "y", style(".first{}"))!;
+    const y2 = claimAsset(state, "y", style(".second{}"))!;
+    const x2 = claimAsset(state, "x", style(".second{}"))!;
+    const z = claimAsset(state, "z", style(".unrelated{}"))!;
+    const first = resolveAssets(x1 + y1, state);
+    const second = resolveAssets(y2 + x2, state);
+    expect(await resolveAssets(z, state)).toBe('<style data-name="z">.unrelated{}</style>');
+    factory.resolve(".first{}");
+    expect(await first).toBe(
+      '<style data-name="x">.first{}</style><style data-name="y">.first{}</style>',
+    );
+    expect(await second).toBe("");
+  });
+
+  it("releases reservations on abort even when a factory ignores cancellation", async () => {
+    const state = createAssetState();
+    const controller = new AbortController();
+    const owner = claimAsset(state, "x", {
+      ...style(""),
+      content: () => new Promise<string>(() => {}),
+    })!;
+    const contender = claimAsset(state, "x", style(".replacement{}"))!;
+    const failure = resolveAssets(owner, state, controller.signal).catch((error: unknown) => error);
+    const retry = resolveAssets(contender, state);
+    controller.abort(new Error("stopped"));
+    expect(await failure).toEqual(new Error("stopped"));
+    expect(await retry).toBe('<style data-name="x">.replacement{}</style>');
+  });
+
   it("treats names independently", async () => {
     const state = createAssetState();
     const a = claimAsset(state, "a", style(".a{}"))!;

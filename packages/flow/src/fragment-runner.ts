@@ -55,7 +55,7 @@ async function emitError(
     const { signal, cleanup } = createTimeoutSignal(opts.defaultTimeout, opts.signal, id);
     let html: string;
     try {
-      html = await abortable(renderFlow(ui), signal);
+      html = await abortable(renderFlow(ui, signal), signal);
     } finally {
       cleanup();
     }
@@ -192,7 +192,7 @@ async function runValue(
 ): Promise<void> {
   let html: string;
   try {
-    html = await abortable(renderFlow(value), signal);
+    html = await abortable(renderFlow(value, signal), signal);
   } catch (renderError) {
     await report("fragment", renderError);
     return;
@@ -243,7 +243,7 @@ async function runStream(
 
       let raw: string;
       try {
-        raw = await abortable(renderFlow(r.value), signal);
+        raw = await abortable(renderFlow(r.value, signal), signal);
       } catch (renderError) {
         try {
           await report("stream", renderError);

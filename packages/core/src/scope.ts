@@ -75,8 +75,9 @@ async function ensureStore(): Promise<void> {
 function warnSyncFallback(): void {
   console.warn(
     "[vincle/core] AsyncLocalStorage is not available on this runtime: " +
-      "falling back to a synchronous context scope. One scope at a time works; " +
-      "a second scope entered while one is still in flight will throw. " +
+      "falling back to a synchronous context scope. A scope entered while " +
+      "an async scope is still in flight will throw, including within a " +
+      "single render. " +
       "See https://vincle.cjean.fr/api/core/scope",
   );
 }
