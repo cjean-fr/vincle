@@ -357,6 +357,15 @@ the closing `</body></html>` is dropped.
 handles backpressure; cancelling it (or aborting `opts.signal`) aborts pending
 renders.
 
+## Flow context
+
+In the next release, `@vincle/flow/context` exports the types `AssetState`,
+`FragmentStore` and `FragmentEntry`. These name the types used by
+`FlowContext.assets`, `FlowContext.fragments` and the `entry` parameter of
+`FlowContext.registerFragment`. If your library exports a wrapper that returns
+one of these members, TypeScript can emit its declaration without an explicit
+return type.
+
 ## Utils
 
 Helpers for shell post-processing and fragment ids. Imported from `@vincle/flow/utils`.

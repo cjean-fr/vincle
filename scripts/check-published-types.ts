@@ -16,14 +16,25 @@ const options: ts.CompilerOptions = {
   types: [],
 };
 
-function check(fixture: string, jsx: ts.JsxEmit, entry?: string) {
+function check(fixture: string, jsx: ts.JsxEmit, entry?: string, emitDeclarations = false) {
   const file = join(dir, fixture);
   const text = readFileSync(join(ROOT, "tests/published-types", fixture), "utf8");
   writeFileSync(file, (entry ? `import "${entry}";\n` : "") + text);
-  const program = ts.createProgram([file], { ...options, jsx });
-  const diagnostics = ts.getPreEmitDiagnostics(program);
+  const program = ts.createProgram([file], {
+    ...options,
+    jsx,
+    ...(emitDeclarations && { noEmit: false, declaration: true, emitDeclarationOnly: true }),
+  });
+  const diagnostics = [...ts.getPreEmitDiagnostics(program)];
+  if (emitDeclarations && !diagnostics.length) {
+    const result = program.emit();
+    diagnostics.push(...result.diagnostics);
+    if (result.emitSkipped && !diagnostics.length) {
+      throw new Error(`Published declaration emit unexpectedly skipped: ${fixture}`);
+    }
+  }
   if (diagnostics.length) {
-    console.error(`Published types: ${fixture}, ${entry ?? "Core alone"}, ${ts.JsxEmit[jsx]}`);
+    console.error(`Published types: ${fixture}, ${entry ?? "no extra import"}, ${ts.JsxEmit[jsx]}`);
     console.error(
       ts.formatDiagnosticsWithColorAndContext(diagnostics, {
         getCanonicalFileName: (name) => name,
@@ -51,8 +62,10 @@ try {
     for (const jsx of [ts.JsxEmit.ReactJSX, ts.JsxEmit.ReactJSXDev]) check("flow.tsx", jsx, entry);
     check("explicit.ts", ts.JsxEmit.ReactJSX, entry);
   }
+  check("flow-context.ts", ts.JsxEmit.ReactJSX, undefined, true);
+  check("flow-context.ts", ts.JsxEmit.ReactJSX, "@vincle/flow", true);
   console.log(
-    "Published declarations passed for Core and every Flow export (production, development and explicit JSX types).",
+    "Published declarations passed for Core and every Flow export (production, development and explicit JSX types), including Flow context declaration emit.",
   );
 } finally {
   rmSync(dir, { recursive: true, force: true });

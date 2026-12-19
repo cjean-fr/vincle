@@ -12,6 +12,8 @@ import { assertFlowConfig, PREFIX } from "./config.js";
 import { ERR_FLOW_NO_ADAPTER, ERR_FLOW_NO_RENDER, vincleError } from "./errors.js";
 import { createFragmentStore, type FragmentEntry, type FragmentStore } from "./fragment-store.js";
 
+export type { AssetState } from "./assets.js";
+export type { FragmentEntry, FragmentStore } from "./fragment-store.js";
 export type { FlowConfig } from "./types.js";
 
 export interface FlowContext {

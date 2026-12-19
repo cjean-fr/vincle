@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- Export `AssetState`, `FragmentEntry` and `FragmentStore` from `@vincle/flow/context` so libraries can emit declarations for inferred wrappers around `FlowContext` without explicit annotations.
 - Release all of a failed fragment's asset reservations so another fragment can emit its `<Style>` or `<Script>`, including when the other fragment was already waiting for the same name.
 
 ## 0.13.1 — 2026-12-08
