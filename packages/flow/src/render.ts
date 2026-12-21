@@ -47,7 +47,7 @@ function splitClosingTags(shell: string): { body: string; closingTag: string } {
  * separator is written once, when the first non-shell event proves the run is
  * over.
  */
-function encodeWith(
+export function encodeWith(
   adapter: Pick<Adapter, "Patch">,
   emit: (html: string) => Promise<void>,
 ): { write: (ev: FlowEvent) => Promise<void>; flush: () => Promise<void> } {
@@ -208,6 +208,23 @@ function assertStreamInput(source: string, adapter: Adapter, opts: FlowOptions |
   assertAdapter(adapter, source);
 }
 
+/** The same checks for an entry point that writes the wire: the adapter must also stream. */
+export function assertWireInput(
+  source: string,
+  adapter: Adapter,
+  opts: FlowOptions | undefined,
+): void {
+  assertStreamInput(source, adapter, opts);
+  if (adapter.capabilities.streaming !== true) {
+    throw vincleError(
+      `[vincle/flow] ${source}(): this adapter does not stream: capabilities.streaming is false, ` +
+        "so it can only produce static output. Use renderToStatic() with this adapter, or pass a " +
+        "streaming adapter (TurboAdapter, NativeAdapter, HtmxAdapter, WebPlatformAdapter).",
+      ERR_FLOW_NO_STREAMING,
+    );
+  }
+}
+
 /**
  * Return a `ReadableStream<FlowEvent>` with proper backpressure and cancellation.
  */
@@ -283,15 +300,7 @@ function renderEncodedStream<T>(
   sink: (emit: (value: T) => Promise<void>) => (html: string) => Promise<void>,
 ): ReadableStream<T> {
   const source = sse ? "renderToEventStream" : "renderToStream";
-  assertStreamInput(source, adapter, opts);
-  if (adapter.capabilities.streaming !== true) {
-    throw vincleError(
-      `[vincle/flow] ${source}(): this adapter does not stream: capabilities.streaming is false, ` +
-        "so it can only produce static output. Use renderToStatic() with this adapter, or pass a " +
-        "streaming adapter (TurboAdapter, NativeAdapter, HtmxAdapter, WebPlatformAdapter).",
-      ERR_FLOW_NO_STREAMING,
-    );
-  }
+  assertWireInput(source, adapter, opts);
   return createStream<T>(
     async (emit, signal) => {
       const write = sink(emit);

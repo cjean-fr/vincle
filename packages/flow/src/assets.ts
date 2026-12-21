@@ -32,10 +32,11 @@ export type AssetState = {
   mark: string | undefined;
 };
 
-export function createAssetState(): AssetState {
+/** `emitted`: names the document already carries, which must not be written again. */
+export function createAssetState(emitted?: ReadonlySet<string>): AssetState {
   return {
     occurrences: [],
-    emitted: new Set(),
+    emitted: new Set(emitted),
     pending: new Map(),
     suppressed: false,
     mark: undefined,

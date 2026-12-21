@@ -64,7 +64,8 @@ strings are escaped by default, in the shell and in streamed fragments alike.
 `Defer` is the full form behind it, with named targets, merge positions,
 timeouts and streaming children. `Slot` declares a named insertion point. Use
 `serve` from `@vincle/flow/http` for HTTP responses, or `renderToStatic` for
-static generation.
+static generation. `prerender` renders the shell once and reuses it for every
+request.
 
 Adapters are exported from `@vincle/flow/adapters`: Native (automatic polyfill),
 Turbo, HTMX, WebPlatform (requires browser support) and ESI (static only).

@@ -9,6 +9,9 @@ Streaming and static generation share the fragment drain.
   `src/timeout.ts`: registration, execution, scheduling and cancellation.
 - `src/render.ts` and `src/create-stream.ts`: shell delivery, event encoding and
   stream lifecycle.
+- `src/prerender.ts`: one shell, rendered once, that starts every response. It keeps
+  what the fragments need from it: their tree context, the `Scope` values, the assets
+  already written and the ids in use.
 - `src/static.ts`, `src/fragment.tsx` and `src/http.ts`: static, standalone fragment
   and HTTP entry points.
 - `src/assets.ts`: render-local asset emission and deduplication.

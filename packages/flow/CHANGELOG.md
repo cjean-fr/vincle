@@ -10,6 +10,7 @@
   isolates renders by context. Without `catch`, a child error rejects the
   stream. `<Defer>` remains the full form with targets, merges, timeouts and
   streaming children.
+- Add `prerender`: render a page's shell once, then send it with every response, which only renders the content of its `<Defer>`. Each response sets the values of its request in its own `Scope`. The bytes are those of a whole render; on a 37 kB page, the server spends about 28 µs per response instead of 170 on Node, and 20 instead of 157 on Bun, both precompiled.
 
 ### Changed
 

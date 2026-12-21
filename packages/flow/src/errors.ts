@@ -21,6 +21,7 @@ export const ERR_FLOW_NO_STREAMING = "ERR_VINCLE_FLOW_NO_STREAMING";
 export const ERR_FLOW_DUP_FRAGMENT = "ERR_VINCLE_FLOW_DUP_FRAGMENT";
 export const ERR_FLOW_RESPONSE = "ERR_VINCLE_FLOW_RESPONSE";
 export const ERR_FLOW_NO_RENDER = "ERR_VINCLE_FLOW_NO_RENDER";
+export const ERR_FLOW_SHARED_CONTENT = "ERR_VINCLE_FLOW_SHARED_CONTENT";
 
 /** Every code this package attaches. Widening it is the one allowed change. */
 export type ErrorCode =
@@ -32,7 +33,8 @@ export type ErrorCode =
   | typeof ERR_FLOW_NO_STREAMING
   | typeof ERR_FLOW_DUP_FRAGMENT
   | typeof ERR_FLOW_RESPONSE
-  | typeof ERR_FLOW_NO_RENDER;
+  | typeof ERR_FLOW_NO_RENDER
+  | typeof ERR_FLOW_SHARED_CONTENT;
 
 /**
  * Build an error already stamped, so a throw stays one expression.

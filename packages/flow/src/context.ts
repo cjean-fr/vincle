@@ -95,7 +95,10 @@ export interface SlotState {
   mark: string | undefined;
 }
 
-const createSlotState = (): SlotState => ({ names: new Set(), mark: undefined });
+const createSlotState = (names?: ReadonlySet<string>): SlotState => ({
+  names: new Set(names),
+  mark: undefined,
+});
 
 const MARK_PREFIX = "<!--vincle-defer-";
 const ASSET_MARK_PREFIX = "<!--vincle-asset-";
@@ -159,18 +162,43 @@ function settlePlaceholders(html: string): string {
   return parts.join("");
 }
 
-export function initFlow(config: FlowConfig): void {
+/** What a rendered shell leaves behind, and each response sent from it starts with. */
+export interface ShellState {
+  /** The `Scope` values the shell set. */
+  readonly scope: ReturnType<typeof Scope.snapshot>;
+  readonly fragments: ReadonlyArray<[string, FragmentEntry]>;
+  /** Names of the assets already in the shell's HTML. */
+  readonly assets: ReadonlySet<string>;
+  readonly slots: ReadonlySet<string>;
+}
+
+export function captureShell(): ShellState {
+  const { fragments, assets, slots } = Scope.get(Flow);
+  return {
+    scope: Scope.snapshot(),
+    fragments: fragments.outstanding(new Set()),
+    assets: assets.emitted,
+    slots: slots.names,
+  };
+}
+
+export function initFlow(config: FlowConfig, shell?: ShellState): void {
   // The funnel for every flow entry point: a wrong config stops here, at setup.
   assertFlowConfig(config);
   let counter = 0;
   const store = createFragmentStore(config);
-  const assets = createAssetState();
+  for (const [id, entry] of shell?.fragments ?? []) store.register(id, entry);
   Scope.set(Flow, {
     config,
     fragments: store,
-    assets,
-    slots: createSlotState(),
-    nextId: () => `${config.idPrefix ?? "fragment-"}${++counter}`,
+    assets: createAssetState(shell?.assets),
+    slots: createSlotState(shell?.slots),
+    nextId() {
+      let id: string;
+      do id = `${config.idPrefix ?? "fragment-"}${++counter}`;
+      while (store.get(id));
+      return id;
+    },
     registerFragment(id, entry) {
       store.register(id, entry);
     },
@@ -198,9 +226,13 @@ export function suppressFlowAssets(): void {
   Scope.set(Flow, { ...current, assets: createSuppressedAssetState() });
 }
 
-export function withFlow<T>(handler: (ctx: FlowContext) => T, config: FlowConfig): Promise<T> {
+export function withFlow<T>(
+  handler: (ctx: FlowContext) => T,
+  config: FlowConfig,
+  shell?: ShellState,
+): Promise<T> {
   return Scope.with(async function () {
-    initFlow(config);
+    initFlow(config, shell);
     return handler(Scope.get(Flow));
-  });
+  }, shell?.scope);
 }
