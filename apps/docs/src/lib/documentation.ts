@@ -1,6 +1,7 @@
 import type { DiscoverPagesOptions, DiscoveredPage, PageContext, SsgOptions } from "@vincle/ssg";
 
 import { createHash } from "node:crypto";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 
 import type { DocsRenderContext } from "./context.js";
@@ -110,27 +111,26 @@ export async function discoverDocumentation(
   clearMetaCache();
   const allPages = await discoverPages(config, new Date(), options.modules, discover);
   const navigation = await documentationContexts(allPages);
-  const pagesDirectory = path.resolve(config.pages);
+  const icons = path.resolve("src/icons");
+  const iconFiles = (await readdir(icons)).map((name) => path.join(icons, name));
   return allPages.map((page) => {
     const extension = path.extname(page.file);
+    const documentation = navigation.forPage(page);
     return Object.assign({}, page, {
       source: { ...page.source, runtime: options.runtime ?? page.source.runtime },
       meta: {
         ...page.meta,
         locale: "en",
-        documentation: () => Promise.resolve(navigation.forPage(page)),
+        documentation: () => Promise.resolve(documentation),
         documentationNavigation: (url: string) => navigation.pageInfo(page, url),
         prose: page.meta.prose ?? (extension === ".mdx" || extension === ".md"),
-        renderKey: navigation.key,
+        // Everything a page shows of the catalog, the configuration and the Git history.
+        renderKey: createHash("sha256").update(JSON.stringify(documentation)).digest("hex"),
+        incremental: page.meta.incremental ?? true,
       },
       render(context: PageContext) {
-        for (let dir = path.dirname(page.file); ; dir = path.dirname(dir)) {
-          context.watch(path.join(dir, "_meta.json"));
-          if (dir === pagesDirectory) break;
-        }
-        context.watch(pagesDirectory);
-        context.watch(path.resolve("docs.config.ts"));
-        context.watch(path.resolve("public/.well-known"));
+        // Icons are read from disk, not imported.
+        for (const file of iconFiles) context.watch(file);
         return page.render(context);
       },
     });

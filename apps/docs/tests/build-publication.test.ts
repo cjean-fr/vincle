@@ -83,9 +83,15 @@ test("navigation render keys ignore body edits and invalidate titles, sidebar me
     await put("b", "B");
     const initial = await discover();
     const key = initial[0]!.meta.renderKey;
-    expect(initial.every((page) => page.meta.renderKey === key)).toBe(true);
     await put("a", "A", "Changed body");
     expect((await discover())[0]!.meta.renderKey).toBe(key);
+    await mkdir(path.join(directory, "integration"));
+    const other = (title: string) =>
+      writeFile(path.join(directory, "integration/x.mdx"), `---\ntitle: ${title}\n---\n# X`);
+    await other("X");
+    const withTab = (await discover())[0]!.meta.renderKey;
+    await other("X renamed");
+    expect((await discover())[0]!.meta.renderKey).toBe(withTab);
     await put("a", "Renamed");
     const renamed = await discover();
     expect(renamed[0]!.meta.renderKey).not.toBe(key);

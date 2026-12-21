@@ -1,4 +1,4 @@
-import { fullUrl } from "@vincle/ssg";
+import { fullUrl, type PageContext } from "@vincle/ssg";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -25,15 +25,16 @@ function frontmatterField(markdown: string, field: string): string | null {
 }
 
 /** `public/.well-known/agent-skills/<name>/SKILL.md`, published as is. */
-async function agentSkills(): Promise<AgentSkill[]> {
+async function agentSkills(watch: PageContext["watch"]): Promise<AgentSkill[]> {
   const root = path.resolve(config.pages, "../../public/.well-known/agent-skills");
+  watch(root);
   const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
   const skills: AgentSkill[] = [];
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    const content = await readFile(path.join(root, entry.name, "SKILL.md"), "utf-8").catch(
-      () => null,
-    );
+    const file = path.join(root, entry.name, "SKILL.md");
+    watch(file);
+    const content = await readFile(file, "utf-8").catch(() => null);
     if (content === null) continue;
     skills.push({
       name: entry.name,
@@ -52,8 +53,8 @@ const json = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
  * Agent Skills discovery index (agentskills.io schema 0.2.0) and ARD manifest.
  * The catalog lists only resources that exist: today, the agent skills.
  */
-export default async function* wellKnown() {
-  const skills = await agentSkills();
+export default async function* wellKnown({ watch }: PageContext) {
+  const skills = await agentSkills(watch);
   if (skills.length > 0)
     yield {
       path: ".well-known/agent-skills/index.json",
