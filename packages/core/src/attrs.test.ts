@@ -861,3 +861,18 @@ describe("Date values", () => {
     expect(valueToText(new Date(Number.NaN))).toBe("Invalid Date");
   });
 });
+
+test("a name with more distinct values than it memoizes still escapes each one", () => {
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < 300; i++) {
+      expect(buildAttrs({ "data-memo": `"${i}<&` }, "p")).toBe(` data-memo="&quot;${i}&lt;&amp;"`);
+    }
+  }
+  expect(attrMeta("data-memo").escaped).toBeNull();
+});
+
+test("a long value is escaped without being kept in memory", () => {
+  const long = "<".repeat(257);
+  expect(buildAttrs({ "data-long": long }, "p")).toBe(` data-long="${"&lt;".repeat(257)}"`);
+  expect(attrMeta("data-long").escaped?.size).toBe(0);
+});

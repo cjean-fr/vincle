@@ -322,6 +322,8 @@ export interface AttrMeta {
    * that holds the start tag (see {@link ElementAttr}).
    */
   readonly elementBound: boolean;
+  /** Escaped values already seen under this name; `null` once it stopped memoizing. */
+  escaped: Map<string, string> | null;
 }
 
 const ATTR_META = new Map<string, AttrMeta>();
@@ -349,6 +351,7 @@ export function attrMeta(key: string): AttrMeta {
   let meta = ATTR_META.get(key);
   if (meta === undefined) {
     const name = RE_HAS_UPPER.test(key) ? resolveAttrName(key) : key;
+    const cacheable = ATTR_META.size < ATTR_META_MAX;
     meta = {
       name,
       valid: isValidAttrName(name),
@@ -357,10 +360,38 @@ export function attrMeta(key: string): AttrMeta {
       isUrlAttribute: URL_ATTRIBUTES.has(name),
       // `attributename` too: the parser adjusts it to `attributeName` in SVG.
       elementBound: ANIMATED_URL_ATTRIBUTES.has(name) || name.toLowerCase() === "attributename",
+      escaped: cacheable ? new Map() : null,
     };
-    if (ATTR_META.size < ATTR_META_MAX) ATTR_META.set(key, meta);
+    if (cacheable) ATTR_META.set(key, meta);
   }
   return meta;
+}
+
+// Whether a value repeats depends on the name that carries it: `class` or `type`
+// take a few literals, `id` or `href` take data. A hit costs a third of the
+// escape, a miss several times it, since the lookup hashes the whole string. So
+// each name memoizes until it has shown too many distinct values, then stops for
+// good and releases them. The total is capped too: names can come from data. A
+// long value is never kept: the caps count values, not the memory they hold.
+const ESCAPED_PER_NAME_MAX = 256;
+const ESCAPED_TOTAL_MAX = 1024;
+const ESCAPED_LENGTH_MAX = 256;
+let escapedTotal = 0;
+
+function escapeRepeated(meta: AttrMeta, str: string): string {
+  const memo = meta.escaped;
+  if (memo === null || str.length > ESCAPED_LENGTH_MAX) return escapeAttr(str);
+  const cached = memo.get(str);
+  if (cached !== undefined) return cached;
+  const out = escapeAttr(str);
+  if (memo.size < ESCAPED_PER_NAME_MAX && escapedTotal < ESCAPED_TOTAL_MAX) {
+    memo.set(str, out);
+    escapedTotal++;
+  } else {
+    escapedTotal -= memo.size;
+    meta.escaped = null;
+  }
+  return out;
 }
 
 // No dedicated branch for event handlers: a string serializes escaped, a
@@ -446,7 +477,7 @@ function attrFragment(
   if (type === "string") {
     let str = value as string;
     if (url !== NOT_URL && !isAllowedUrl(str, url)) str = "#blocked";
-    return opening + escapeAttr(str) + '"';
+    return opening + escapeRepeated(meta, str) + '"';
   }
 
   if (type === "boolean") {
