@@ -89,8 +89,19 @@ export class RawUrl {
 export class TemplateNode implements Promise<RawString> {
   /** `ns`: the parsing rules where the template is placed, for the holes that hold a `<script>` or `<style>`. */
   readonly render: (ns?: Namespace) => RawString | Promise<RawString>;
-  constructor(render: (ns?: Namespace) => RawString | Promise<RawString>) {
+  constructor(render: (ns?: Namespace) => RawString | Promise<RawString> = renderFromText) {
     this.render = render;
+  }
+
+  /**
+   * The text the walk needs, without the `RawString` that `render` owes the
+   * contract. Only a node of this copy of the runtime is sure to have it.
+   *
+   * @internal
+   */
+  renderText(ns: Namespace): string | Promise<string> {
+    const rendered = this.render(ns);
+    return rendered instanceof Promise ? rendered.then((raw) => raw.value) : rendered.value;
   }
 
   get [Symbol.toStringTag](): string {
@@ -116,6 +127,14 @@ export class TemplateNode implements Promise<RawString> {
   finally(onfinally?: (() => void) | null): Promise<RawString> {
     return this.then().finally(onfinally);
   }
+}
+
+/** `render` of a subclass that overrides `renderText`, for a caller that knows only the contract. */
+function renderFromText(this: TemplateNode, ns: Namespace = 0): RawString | Promise<RawString> {
+  const text = this.renderText(ns);
+  return typeof text === "string"
+    ? new RawString(text)
+    : text.then((value) => new RawString(value));
 }
 
 // ── Brands ─────────────────────────────────────────────────────────────────

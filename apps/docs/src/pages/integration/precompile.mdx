@@ -40,9 +40,11 @@ There is nothing to configure: **the runtime decides the output.**
 
 - **Targeting `@vincle/core`**, precompiled or not, the page is the same bytes
   as the runtime renders, and static attributes are
-  [sanitized at build time](#build-time-sanitization). Components in template
-  holes render in the same order too: left to right, each finishing before the
-  next starts (see [`renderToString`](/api/core/rendertostring)).
+  [sanitized at build time](#build-time-sanitization). Components start in the
+  same order too: document order, overlapping once one of them awaits (see
+  [`renderToString`](/api/core/rendertostring)). A component receives the same
+  `children`, which it may count or map. A precompiled element among them is
+  already markup: it has no `props` to read.
 - **Targeting any other runtime**, the output reproduces Deno's
   `jsx: "precompile"`, defects included: static attributes are inlined
   unfiltered.

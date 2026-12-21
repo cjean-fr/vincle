@@ -15,14 +15,7 @@ import {
   ERR_VOID_CHILDREN,
   vincleTypeError,
 } from "./errors.js";
-import {
-  escapeContent,
-  escapeRawTagContent,
-  isAsyncIterable,
-  isIterable,
-  joinRawTagContent,
-  valueToText,
-} from "./escape.js";
+import { escapeContent, escapeRawTagContent, joinRawTagContent, valueToText } from "./escape.js";
 import { ownChildren } from "./props.js";
 import { annotateComponentError, renderNode, renderRawtextChild, settleCapped } from "./render.js";
 import { isVoidElement, voidChildrenMessage } from "./serialize.js";
@@ -62,7 +55,7 @@ function jsx(
   // A `null` prop is absent, as in React (`null != innerHTML`).
   const dsih = (
     dsihValue != null && Object.hasOwn(props, "dangerouslySetInnerHTML") ? dsihValue : undefined
-  ) as { __html: string | null | undefined } | undefined;
+  ) as { __html?: unknown } | undefined;
 
   // `dangerouslySetInnerHTML` is trusted HTML: `raw` keeps it unescaped.
   let children = ownChildren(props);
@@ -77,15 +70,7 @@ function jsx(
         ERR_AMBIGUOUS_HTML_CHILDREN,
       );
     }
-    const html = dsih.__html;
-    if (typeof html === "string") children = raw(html);
-    else if (html === null || html === undefined) children = raw("");
-    else
-      throw vincleTypeError(
-        `[vincle/core] dangerouslySetInnerHTML.__html must be a string (or null/undefined to clear), got ${typeof html}. ` +
-          'Pass markup as a string: { __html: "<b>hi</b>" }.',
-        ERR_DANGEROUS_HTML,
-      );
+    children = trustedHtml(dsih);
   }
 
   // A void element takes neither children nor `__html`. Read once, here:
@@ -95,6 +80,18 @@ function jsx(
   }
 
   return new VNode(tag, props, children);
+}
+
+/** The markup of a `dangerouslySetInnerHTML` value: a string, or nothing. */
+function trustedHtml(dsih: { __html?: unknown }): RawString {
+  const html = dsih.__html;
+  if (typeof html === "string") return raw(html);
+  if (html === null || html === undefined) return raw("");
+  throw vincleTypeError(
+    `[vincle/core] dangerouslySetInnerHTML.__html must be a string (or null/undefined to clear), got ${typeof html}. ` +
+      'Pass markup as a string: { __html: "<b>hi</b>" }.',
+    ERR_DANGEROUS_HTML,
+  );
 }
 
 const jsxs = jsx;
@@ -144,41 +141,27 @@ export function jsxEscape(
 }
 
 /**
- * Escape an array in one pass. Primitives and `RawString`s accumulate; the
- * first value that may run user code (an object, a function, a node, a
- * promise, or a nested array holding one) defers the whole array instead, so
- * coercion and component rendering still happen under the eventual Provider.
- * The accumulated prefix is pure text, so discarding it on that rare path
- * changes no evaluation order.
+ * An array's text in one pass, or null at the first value that may run user
+ * code (an object, a function, a node, a promise, or a nested array holding
+ * one): coercion and component rendering happen under the eventual Provider.
+ * What was read before it is pure text, so discarding it on that path changes
+ * no evaluation order.
  */
+function arrayText(arr: unknown[]): string | null {
+  let out = "";
+  for (let i = 0; i < arr.length; i++) {
+    const text = jsxPlanText(arr[i]);
+    if (text === null) return null;
+    out += text;
+  }
+  return out;
+}
+
 function escapeArray(
   arr: unknown[],
 ): RawString | VNode | TemplateNode | Promise<RawString | VNode> {
-  let out = "";
-  for (let i = 0; i < arr.length; i++) {
-    const value = arr[i];
-    if (typeof value === "string") {
-      out += escapeContent(value);
-      continue;
-    }
-    if (isRawString(value)) {
-      out += value.value;
-      continue;
-    }
-    if (value === null || value === undefined || typeof value === "boolean") continue;
-    if (typeof value === "number" || typeof value === "bigint") {
-      out += value;
-      continue;
-    }
-    if (Array.isArray(value)) {
-      const nested = escapeArray(value);
-      if (!isRawString(nested)) return jsxEscapeDeferred(arr);
-      out += nested.value;
-      continue;
-    }
-    return jsxEscapeDeferred(arr);
-  }
-  return new RawString(out);
+  const text = arrayText(arr);
+  return text === null ? jsxEscapeDeferred(arr) : new RawString(text);
 }
 
 /** Escape a compiler hole without starting a component before its Provider. */
@@ -236,7 +219,7 @@ export function jsxAttr(
  *
  * A VNode hole renders through the tree walk. Holes follow
  * `renderChildrenFrom`: concurrent once one suspends, joined in document order
- * so `appendHole` can read the accumulated prefix. A single pass avoids three
+ * so `appendHole` can trim the accumulated prefix. A single pass avoids three
  * traversals and an array for what is usually a two-hole template.
  */
 export function jsxTemplate(
@@ -280,13 +263,13 @@ function renderTemplate(templates: ArrayLike<string>, values: unknown[]): RawStr
     // Primitive holes need no iterable or deferred-value classification.
     if (typeof v === "string") {
       const text = escapeContent(v);
-      out = text === "" ? appendHole(out, "") : out + text;
+      out = text === "" ? appendHole(out, "", templates, i) : out + text;
     } else if (typeof v === "number" || typeof v === "bigint") {
       out += v;
     } else if (isRawString(v)) {
-      out = v.value === "" ? appendHole(out, "") : out + v.value;
+      out = v.value === "" ? appendHole(out, "", templates, i) : out + v.value;
     } else if (v === null || v === undefined || typeof v === "boolean") {
-      out = appendHole(out, "");
+      out = appendHole(out, "", templates, i);
     } else if (isDeferredValue(v)) {
       if (!(v instanceof ElementAttr))
         return new TemplateNode((ns = NS_HTML) =>
@@ -295,10 +278,10 @@ function renderTemplate(templates: ArrayLike<string>, values: unknown[]): RawStr
       const text = renderElementAttr(v, templates, values, i);
       if (typeof text !== "string")
         return new TemplateNode((ns = NS_HTML) => resumeAfter(out, text, values, i, templates, ns));
-      out = text === "" ? appendHole(out, "") : out + text;
+      out = text === "" ? appendHole(out, "", templates, i) : out + text;
     } else {
       const text = valueToText(v);
-      out = text === "" ? appendHole(out, "") : out + text;
+      out = text === "" ? appendHole(out, "", templates, i) : out + text;
     }
     out += templates[i + 1] ?? "";
   }
@@ -316,7 +299,8 @@ export function jsxTemplateDeferred(
     const suffix = templates[1] ?? "";
     return new TemplateNode((ns = NS_HTML) => {
       const rendered = renderNode(value, holeNamespace(templates, ns, 0));
-      const finish = (text: string) => new RawString(appendHole(prefix, text) + suffix);
+      const finish = (text: string) =>
+        new RawString(appendHole(prefix, text, templates, 0) + suffix);
       return rendered instanceof Promise ? rendered.then(finish) : finish(rendered);
     });
   }
@@ -327,7 +311,7 @@ export function jsxTemplateDeferred(
     return new TemplateNode((ns = NS_HTML) => {
       const part = value.render(holeNamespace(templates, ns, 0));
       const finish = (result: RawString) =>
-        new RawString(appendHole(prefix, result.value) + suffix);
+        new RawString(appendHole(prefix, result.value, templates, 0) + suffix);
       return part instanceof Promise ? part.then(finish) : finish(part);
     });
   }
@@ -338,7 +322,7 @@ export function jsxTemplateDeferred(
 //
 // A plan is one call site's template with its hole kinds known at build time:
 // `a` attribute (metadata resolved once, here), `t` text/child expression,
-// `d` deferred child (component call, spread child). The transform emits
+// `h` trusted HTML, `d` deferred child (component call, spread child). The transform emits
 // `jsxPlanDef(parts, kinds, attrNames)` once per site and calls the returned
 // function per render, so a render no longer re-derives attribute metadata,
 // start-tag positions, or deferred-value taxonomy per hole.
@@ -353,16 +337,11 @@ export interface PlanDef {
   readonly parts: readonly string[];
   readonly kinds: string;
   readonly attrMetas: readonly (AttrMeta | null)[];
-  /** Entry names for a spread plan's leading attr/spread holes, else null. */
-  readonly entryNames: readonly (string | null)[] | null;
-  readonly spreadTag: string | null;
-  /** Whether a hole holds trusted HTML that must wait for the start tag to close. */
-  readonly hasDsih: boolean;
   /** Whether the static parts open foreign content, so a hole may leave HTML. */
   readonly mayLeaveHtml: boolean;
 }
 
-export type JsxPlan = (...values: unknown[]) => RawString | TemplateNode;
+export type JsxPlan = (...values: unknown[]) => RawString | TemplateNode | VNode;
 
 /**
  * The descriptor behind a plan, without the calling convention: positional
@@ -373,26 +352,32 @@ export function jsxPlanDescriptor(
   parts: readonly string[],
   kinds: string,
   attrNames: readonly string[] = [],
-  spreadTag: string | null = null,
 ): PlanDef {
-  return makePlanDef(parts, kinds, attrNames, spreadTag);
+  return makePlanDef(parts, kinds, attrNames);
 }
 
+/**
+ * A plan as a function of its holes. With `spreadTag`, the plan is that one
+ * element without written children, and its only hole is the props object
+ * `jsx()` would receive: a spread can carry any attribute, so the runtime
+ * builds the whole start tag.
+ */
 export function jsxPlanDef(
   parts: readonly string[],
   kinds: string,
   attrNames: readonly string[] = [],
   spreadTag: string | null = null,
 ): JsxPlan {
-  const plan = makePlanDef(parts, kinds, attrNames, spreadTag);
-  return (...values: unknown[]) => renderPlan(plan, values);
+  const plan = makePlanDef(parts, kinds, attrNames);
+  return spreadTag === null
+    ? (...values: unknown[]) => renderPlan(plan, values)
+    : (props: unknown) => renderSpreadPlan(plan, spreadTag, props as Record<string, unknown>);
 }
 
 function makePlanDef(
   parts: readonly string[],
   kinds: string,
   attrNames: readonly string[],
-  spreadTag: string | null,
 ): PlanDef {
   if (parts.length !== kinds.length + 1) {
     throw vincleTypeError(
@@ -401,7 +386,6 @@ function makePlanDef(
     );
   }
   const attrMetas: (AttrMeta | null)[] = Array.from({ length: kinds.length }, () => null);
-  const entryNames: (string | null)[] = [];
   let attrIndex = 0;
   for (let i = 0; i < kinds.length; i++) {
     const kind = kinds[i];
@@ -414,28 +398,19 @@ function makePlanDef(
         );
       }
       attrMetas[i] = attrMeta(name);
-      entryNames.push(name);
-    } else if (kind === "s") {
-      entryNames.push(null);
     }
   }
   return {
     parts,
     kinds,
     attrMetas,
-    entryNames: spreadTag === null ? null : entryNames,
-    spreadTag,
-    hasDsih: kinds.includes("h"),
     mayLeaveHtml: mayLeaveHtml(parts),
   };
 }
 
 /** Trusted HTML from a `dangerouslySetInnerHTML` value, as `jsx()` reads it. */
 function dsihText(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  const html = (value as { __html?: unknown }).__html;
-  if (html === null || html === undefined) return "";
-  return raw(html as string).value;
+  return value === null || value === undefined ? "" : trustedHtml(value).value;
 }
 
 const DEFER = Symbol("vincle.plan.defer");
@@ -480,15 +455,18 @@ export function jsxPlanAttrText(meta: AttrMeta, value: unknown, urlList = false)
 
 /**
  * One text/child hole serialized synchronously, or null when it may run user
- * code (a component, a container, a promise) and must render under the
+ * code (a component, an iterable, a promise) and must render under the
  * eventual Provider. Only shapes that need no coercion answer here.
  */
 export function jsxPlanText(v: unknown): string | null {
   if (typeof v === "string") return escapeContent(v);
   if (typeof v === "number" || typeof v === "bigint") return String(v);
-  if (isRawString(v)) return v.value;
+  if (v instanceof RawString) return v.value;
   if (v === null || v === undefined || typeof v === "boolean") return "";
-  return null;
+  if (Array.isArray(v)) return arrayText(v);
+  // A node of this copy needs no brand test, which would only miss.
+  if (v instanceof TemplateNode || v instanceof VNode) return null;
+  return isRawString(v) ? v.value : null;
 }
 
 /**
@@ -522,157 +500,71 @@ export function jsxPlanDefer(
   return deferPlan(plan, prefix, values, from);
 }
 
-/**
- * Where a plan's trusted HTML is waiting to land. A `dangerouslySetInnerHTML`
- * hole sits among the start tag's attributes, where the transform met it, but
- * its text belongs after the tag's `>`: the assembler holds it until the
- * static part that closes the tag, then inserts it there. A plan whose first
- * part already closes the tag (a hand-written descriptor) inserts at the
- * hole instead. The scan is quote-aware so a `>` inside a static attribute
- * value is not mistaken for the tag's end; attr holes render balanced
- * quotes, so quote state carries across parts unchanged.
- *
- * `null` for a plan without such a hole: its parts are appended unread.
- */
-interface TagState {
-  closed: boolean;
-  quoteOpen: boolean;
-  pending: string | null;
-}
-
-function scanTagPart(part: string, quoteOpen: boolean): { gt: number; quoteOpen: boolean } {
-  let quote = quoteOpen;
-  for (let i = 0; i < part.length; i++) {
-    const code = part.charCodeAt(i);
-    if (code === 34) quote = !quote;
-    else if (code === 62 && !quote) return { gt: i, quoteOpen: quote };
-  }
-  return { gt: -1, quoteOpen: quote };
-}
-
-function appendPlanPart(state: TagState | null, out: string, part: string): string {
-  if (state === null || state.closed) return out + part;
-  const { gt, quoteOpen } = scanTagPart(part, state.quoteOpen);
-  state.quoteOpen = quoteOpen;
-  if (gt === -1) return out + part;
-  state.closed = true;
-  if (state.pending === null) return out + part;
-  const dsih = state.pending;
-  state.pending = null;
-  return out + part.slice(0, gt + 1) + dsih + part.slice(gt + 1);
-}
-
-function appendPlanHole(
-  state: TagState | null,
-  out: string,
-  kind: string | undefined,
-  text: string,
-): string {
-  if (kind === "h" && state !== null && !state.closed) {
-    state.pending = text;
-    return out;
-  }
-  return out + text;
-}
-
-/** The tag state after static parts `0..upto`, for a plan resuming mid-tag. */
-function tagStateThrough(plan: PlanDef, values: unknown[], upto: number): TagState | null {
-  if (!plan.hasDsih) return null;
-  const state: TagState = { closed: false, quoteOpen: false, pending: null };
-  for (let i = 0; i <= upto && !state.closed; i++) {
-    const { gt, quoteOpen } = scanTagPart(plan.parts[i] ?? "", state.quoteOpen);
-    state.quoteOpen = quoteOpen;
-    if (gt !== -1) state.closed = true;
-  }
-  if (!state.closed) {
-    // A dsih hole before the resume point was already read by the caller;
-    // its text is still waiting for the tag to close.
-    for (let i = upto - 1; i >= 0; i--) {
-      if (plan.kinds[i] === "h") {
-        state.pending = dsihText(values[i]);
-        break;
-      }
-    }
-  }
-  return state;
-}
-
 function renderPlan(plan: PlanDef, values: unknown[]): RawString | TemplateNode {
-  if (plan.spreadTag !== null) return renderSpreadPlan(plan, values);
-  const state: TagState | null = plan.hasDsih
-    ? { closed: false, quoteOpen: false, pending: null }
-    : null;
-  let out = appendPlanPart(state, "", plan.parts[0] ?? "");
+  let out = plan.parts[0] ?? "";
   for (let i = 0; i < plan.kinds.length; i++) {
     const text = syncPlanHole(plan, values, i);
     if (text === DEFER) return deferPlan(plan, out, values, i);
-    out = appendPlanPart(
-      state,
-      appendPlanHole(state, out, plan.kinds[i], text),
-      plan.parts[i + 1] ?? "",
-    );
+    out += text + (plan.parts[i + 1] ?? "");
   }
   return new RawString(out);
 }
 
 /**
- * A spread plan's start tag: merge the entries in source order into one
- * props record (later wins, as the object `jsx()` builds), then let
- * `buildAttrs` judge the whole bag against the tag — alias rule, drops and
- * animation URLs included.
+ * `buildAttrs` judges the whole bag against the tag: alias rule, drops and
+ * animation URLs. Content that arrives through the spread goes to `jsx()`,
+ * which refuses two sources of it and renders it in its own namespace.
  */
-function spreadStartTag(
+function renderSpreadPlan(
   plan: PlanDef,
-  values: unknown[],
-): { text: string | Promise<string>; entries: number; dsih: string } {
-  const record: Record<string, unknown> = {};
-  let entries = 0;
-  for (let i = 0; i < plan.kinds.length; i++) {
-    const kind = plan.kinds[i];
-    if (kind !== "a" && kind !== "s") break;
-    entries++;
-    if (kind === "s") {
-      const spread = values[i];
-      if (spread !== null && spread !== undefined) Object.assign(record, spread);
-    } else {
-      record[plan.entryNames?.[i] as string] = values[i];
-    }
+  tag: string,
+  props: Record<string, unknown>,
+): RawString | TemplateNode | VNode {
+  if (ownChildren(props) != null || props["dangerouslySetInnerHTML"] != null) {
+    return jsx(tag, props);
   }
-  const dsih = Object.hasOwn(record, "dangerouslySetInnerHTML")
-    ? dsihText(record["dangerouslySetInnerHTML"])
-    : "";
-  return { text: buildAttrs(record, plan.spreadTag as string), entries, dsih };
+  const finish = (attrs: string): RawString =>
+    new RawString((plan.parts[0] ?? "") + attrs + (plan.parts[1] ?? ""));
+  const attrs = buildAttrs(props, tag);
+  return typeof attrs === "string" ? finish(attrs) : new TemplateNode(() => attrs.then(finish));
 }
 
-function renderSpreadPlan(plan: PlanDef, values: unknown[]): RawString | TemplateNode {
-  const start = spreadStartTag(plan, values);
-  const afterStart = (attrText: string): RawString | TemplateNode => {
-    const rest = plan.parts[start.entries] ?? "";
-    const gt = rest.indexOf(">");
-    const out =
-      (plan.parts[0] ?? "") + attrText + rest.slice(0, gt + 1) + start.dsih + rest.slice(gt + 1);
-    let tail = out;
-    for (let i = start.entries; i < plan.kinds.length; i++) {
-      const text = syncPlanHole(plan, values, i);
-      if (text === DEFER) return deferPlan(plan, tail, values, i);
-      tail += text + (plan.parts[i + 1] ?? "");
-    }
-    return new RawString(tail);
-  };
-  if (typeof start.text !== "string") {
-    const pending = start.text;
-    return new TemplateNode((ns = NS_HTML) =>
-      pending.then((attrText) => {
-        const rendered = afterStart(attrText);
-        return rendered instanceof TemplateNode ? rendered.render(ns) : rendered;
-      }),
-    );
-  }
-  return afterStart(start.text);
-}
-
+/**
+ * Trusted HTML after the deferred hole is judged now, as `jsx()` judges it at
+ * the call: a component may never render the child that holds it.
+ */
 function deferPlan(plan: PlanDef, prefix: string, values: unknown[], from: number): TemplateNode {
-  return new TemplateNode((ns = NS_HTML) => renderPlanFrom(plan, prefix, values, from, ns));
+  let trusted = plan.kinds.indexOf("h", from);
+  while (trusted !== -1) {
+    dsihText(values[trusted]);
+    trusted = plan.kinds.indexOf("h", trusted + 1);
+  }
+  return new DeferredPlan(plan, prefix, values, from);
+}
+
+/** A plan stopped at hole `from`, its first that needs the Provider. */
+class DeferredPlan extends TemplateNode {
+  private readonly plan: PlanDef;
+  private readonly prefix: string;
+  private readonly values: unknown[];
+  private readonly from: number;
+
+  constructor(plan: PlanDef, prefix: string, values: unknown[], from: number) {
+    super();
+    this.plan = plan;
+    this.prefix = prefix;
+    this.values = values;
+    this.from = from;
+  }
+
+  override renderText(ns: Namespace): string | Promise<string> {
+    return renderPlanFrom(this.plan, this.prefix, this.values, this.from, ns);
+  }
+}
+
+/** `renderNode` for a value a plan deferred: most often a node of this copy. */
+function renderHole(v: unknown, ns: Namespace): string | Promise<string> {
+  return v instanceof TemplateNode ? v.renderText(ns) : renderNode(v, ns);
 }
 
 function renderPlanHole(
@@ -693,7 +585,7 @@ function renderPlanHole(
   if (kind === "h") return dsihText(v);
   if (kind === "r") return typeof v === "string" ? v : String(v);
   const holeNs = ns === NS_HTML && !plan.mayLeaveHtml ? ns : holeNamespace(plan.parts, ns, i);
-  return renderValue(v, holeNs);
+  return renderHole(v, holeNs);
 }
 
 function renderPlanFrom(
@@ -702,8 +594,7 @@ function renderPlanFrom(
   values: unknown[],
   from: number,
   ns: Namespace,
-): RawString | Promise<RawString> {
-  const state = tagStateThrough(plan, values, from);
+): string | Promise<string> {
   let out = prefix;
   for (let i = from; i < plan.kinds.length; i++) {
     const text = renderPlanHole(plan, values, i, ns);
@@ -716,22 +607,14 @@ function renderPlanFrom(
       ).then((texts) => {
         let tail = out;
         for (let j = 0; j < rest; j++) {
-          tail = appendPlanPart(
-            state,
-            appendPlanHole(state, tail, plan.kinds[i + j], texts[j] ?? ""),
-            plan.parts[i + j + 1] ?? "",
-          );
+          tail += (texts[j] ?? "") + (plan.parts[i + j + 1] ?? "");
         }
-        return new RawString(tail);
+        return tail;
       });
     }
-    out = appendPlanPart(
-      state,
-      appendPlanHole(state, out, plan.kinds[i], text),
-      plan.parts[i + 1] ?? "",
-    );
+    out += text + (plan.parts[i + 1] ?? "");
   }
-  return new RawString(out);
+  return out;
 }
 
 /**
@@ -755,7 +638,7 @@ export function jsxRawText(
         return html ? escapeRawTagContent(segment, tag) : escapeContent(segment);
       }
       const value = values[(index - 1) / 2];
-      return html ? renderRawtextChild(value, tag) : renderValue(value, ns);
+      return html ? renderRawtextChild(value, tag) : renderNode(value, ns);
     };
     const join = (out: string, text: string): string =>
       html ? joinRawTagContent(out, text, tag) : out + text;
@@ -812,22 +695,36 @@ export function jsxMap(
   }
   if (deferred === null) return new RawString(out);
   const parts = deferred;
-  return new TemplateNode((ns = NS_HTML) => renderMapParts(parts, ns));
+  return new MapNode(parts);
 }
 
-function renderMapParts(parts: unknown[], ns: Namespace): RawString | Promise<RawString> {
+/** A fused list from its first deferred row on: the text before it, then the rows. */
+class MapNode extends TemplateNode {
+  private readonly parts: unknown[];
+
+  constructor(parts: unknown[]) {
+    super();
+    this.parts = parts;
+  }
+
+  override renderText(ns: Namespace): string | Promise<string> {
+    return renderMapParts(this.parts, ns);
+  }
+}
+
+function renderMapParts(parts: unknown[], ns: Namespace): string | Promise<string> {
   let out = parts[0] as string;
   for (let i = 1; i < parts.length; i++) {
-    const text = renderValue(parts[i], ns);
+    const text = renderHole(parts[i], ns);
     if (typeof text !== "string") {
       const rest = parts.length - i;
       return settleCapped(rest, (index) =>
-        index === 0 ? text : renderValue(parts[i + index], ns),
-      ).then((texts) => new RawString(out + texts.join("")));
+        index === 0 ? text : renderHole(parts[i + index], ns),
+      ).then((texts) => out + texts.join(""));
     }
     out += text;
   }
-  return new RawString(out);
+  return out;
 }
 
 /**
@@ -844,36 +741,20 @@ export function jsxPlanComponent(
   return new PlanComponentNode(planFn, name, args);
 }
 
-/** `render` of every {@link PlanComponentNode}: shared, so a node allocates no closure. */
-function renderPlanComponent(
-  this: PlanComponentNode,
-  ns: Namespace = NS_HTML,
-): RawString | Promise<RawString> {
-  const rendered = this.renderText(ns);
-  return rendered instanceof Promise
-    ? rendered.then((text) => new RawString(text))
-    : new RawString(rendered);
-}
-
-/**
- * A plan component awaiting its Provider. `renderText` is the fast path the
- * plan and map renderers take: it calls the plan function and renders its
- * result to text directly, without the `RawString` round-trip `render()`
- * owes the public `TemplateNode` contract.
- */
+/** A plan component awaiting its Provider. */
 class PlanComponentNode extends TemplateNode {
   private readonly planFn: (...args: any[]) => unknown;
   private readonly name: string;
   private readonly args: unknown[];
 
   constructor(planFn: (...args: any[]) => unknown, name: string, args: unknown[]) {
-    super(renderPlanComponent);
+    super();
     this.planFn = planFn;
     this.name = name;
     this.args = args;
   }
 
-  renderText(ns: Namespace): string | Promise<string> {
+  override renderText(ns: Namespace): string | Promise<string> {
     let result: unknown;
     try {
       result = this.planFn(...this.args);
@@ -904,20 +785,30 @@ class PlanComponentNode extends TemplateNode {
  * text keeps its spaces (`<p>a ${""}b</p>`), and so does a quoted value
  * (`<div title="a ${""}">`), hence the quote count.
  */
-function appendHole(out: string, text: string): string {
+function appendHole(out: string, text: string, templates: ArrayLike<string>, hole: number): string {
   if (text !== "") return out + text;
-  return out.endsWith(" ") && inStartTag(out) ? out.slice(0, -1) : out;
+  return out.endsWith(" ") && inStartTag(templates, hole) ? out.slice(0, -1) : out;
 }
 
-/** Is the tail of `out` inside a start tag, outside any quoted value? */
-function inStartTag(out: string): boolean {
-  const open = out.lastIndexOf("<");
-  if (open === -1 || open < out.lastIndexOf(">")) return false;
-  let quotes = 0;
-  for (let i = open; i < out.length; i++) {
-    if (out.charCodeAt(i) === 34) quotes++;
+/**
+ * Is `hole` inside a start tag, outside any quoted value? The static parts
+ * alone answer: a `<` or a `>` that a hole wrote is a value, not a tag.
+ */
+function inStartTag(templates: ArrayLike<string>, hole: number): boolean {
+  let part = hole;
+  let from = -1;
+  while (part >= 0 && (from = (templates[part] ?? "").lastIndexOf("<")) === -1) part--;
+  if (part < 0) return false;
+  let quoted = false;
+  for (; part <= hole; part++, from = 0) {
+    const text = templates[part] ?? "";
+    for (let i = from; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      if (code === 34) quoted = !quoted;
+      else if (code === 62 && !quoted) return false;
+    }
   }
-  return quotes % 2 === 0;
+  return !quoted;
 }
 
 /** Continue a template once the attribute at `hole` has resolved to its final text. */
@@ -939,7 +830,7 @@ function resumeAfter(
  */
 function isDeferredValue(v: unknown): boolean {
   // Every shape the synchronous path cannot finish is an object or a
-  // function, and every object or function is deferred to `renderValue`:
+  // function, and every object or function is deferred to `renderNode`:
   // the iterable protocol tests cannot change the answer.
   return v !== null && (typeof v === "object" || typeof v === "function");
 }
@@ -957,42 +848,24 @@ function renderTemplateAsync(
       ? renderElementAttr(v, templates, values, i)
       : v instanceof Promise
         ? v.then((r: unknown) => renderAt(r, i))
-        : renderValue(v, holeNamespace(templates, ns, i));
+        : renderNode(v, holeNamespace(templates, ns, i));
   const firstPart = renderAt(first, from - 1);
   const finishFirst = (text: string) =>
-    new RawString(appendHole(prefix, text) + (templates[from] ?? ""));
+    new RawString(appendHole(prefix, text, templates, from - 1) + (templates[from] ?? ""));
   if (from === values.length)
     return typeof firstPart === "string" ? finishFirst(firstPart) : firstPart.then(finishFirst);
   // Concurrent tail, same rule as `renderChildrenFrom`. `appendHole` runs at
-  // join time: it reads the accumulated prefix, which only exists in order.
+  // join time: it trims the accumulated prefix, which only exists in order.
   return (async () => {
     const texts = await settleCapped(values.length - from + 1, (index) =>
       index === 0 ? firstPart : renderAt(values[from + index - 1], from + index - 1),
     );
     let out = prefix;
     for (let j = 0; j < texts.length; j++) {
-      out = appendHole(out, texts[j]!) + (templates[from + j] ?? "");
+      out = appendHole(out, texts[j]!, templates, from + j - 1) + (templates[from + j] ?? "");
     }
     return new RawString(out);
   })();
-}
-
-/**
- * One template hole to final text: a `VNode` through the tree walk, a promise
- * awaited recursively, and anything else through `valueToText` (escape.ts).
- * Containers delegate to `renderNode` so `jsxTemplate` and `jsxEscape` agree;
- * see `isDeferredValue`.
- */
-function renderValue(v: unknown, ns: Namespace = NS_HTML): string | Promise<string> {
-  if (v instanceof PlanComponentNode) return v.renderText(ns);
-  if (isTemplateNode(v)) {
-    const rendered = v.render(ns);
-    return rendered instanceof Promise ? rendered.then((value) => value.value) : rendered.value;
-  }
-  if (v instanceof Promise) return v.then((r) => renderValue(r, ns));
-  if (isVNode(v)) return renderNode(v, ns);
-  if (Array.isArray(v) || isIterable(v) || isAsyncIterable(v)) return renderNode(v, ns);
-  return valueToText(v);
 }
 
 export { jsx, jsxs, Fragment };

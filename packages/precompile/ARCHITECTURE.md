@@ -17,13 +17,17 @@ Vincle mode uses the runtime's serializers; compatibility mode preserves the
 reference transform's output. Local invariants are documented beside the code
 that enforces them. Transform and import-injection tests live in
 `src/index.test.ts`, Vite runtime-detection and lifecycle tests in
-`src/vite.test.ts`, and Bun adapter tests in `src/bun.test.ts`; Core's
-`tests/precompile-equivalence.test.ts` checks equivalence with dynamic rendering.
+`src/vite.test.ts`, and Bun adapter tests in `src/bun.test.ts`.
+`src/emission-equivalence.test.ts` renders random JSX source as written and
+compiled, in every emission mode; Core's `tests/precompile-equivalence.test.ts`
+does the same for the values the runtime helpers receive.
 
 Non-template elements are lowered by `transformCall` to the Deno precompile
-`jsx(tag, props, key)` contract, including child grouping. Vincle's host prop
-names stay authored so its runtime retains URL, rawtext and innerHTML policy;
-compatibility mode uses Deno's host-name normalization. Golden fixtures in
+`jsx(tag, props, key)` contract. Compatibility mode includes Deno's child
+grouping; Vincle mode passes a component its children one by one, as ordinary
+JSX does. Vincle's host prop names stay authored so its runtime retains URL,
+rawtext and innerHTML policy; compatibility mode uses Deno's host-name
+normalization. Golden fixtures in
 `src/fixtures/deno-2.9.8` were executed with Deno 2.9.8 / deno_ast 0.53.3.
 `src/deno-call-parity.test.ts` runs the transformed output against an independent
 spy with no `createElement` export. The fixtures are behavioral call oracles,

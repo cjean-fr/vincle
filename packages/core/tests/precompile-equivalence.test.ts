@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { jsxEscape, jsxTemplate, jsxTemplateDeferred, jsx, Fragment } from "../src/jsx-runtime.js";
+import {
+  jsxEscape,
+  jsxPlanDef,
+  jsxTemplate,
+  jsxTemplateDeferred,
+  jsx,
+  Fragment,
+} from "../src/jsx-runtime.js";
 import { renderToString } from "../src/render.js";
 import { raw, RawString, VNode } from "../src/types.js";
 
@@ -272,6 +279,9 @@ const viaDeferredTemplateMulti = ({
   vals: unknown[];
 }): Promise<string> => renderToString(jsxTemplateDeferred(frags, ...vals));
 
+const viaPlanMulti = ({ frags, vals }: { frags: string[]; vals: unknown[] }): Promise<string> =>
+  renderToString(jsxPlanDef(frags, "t".repeat(vals.length))(...vals));
+
 describe("path equivalence: precompile ≡ tree-walk", () => {
   test(`byte-identical output across ${SEEDS.length} random values`, async () => {
     const failures: {
@@ -309,15 +319,24 @@ describe("path equivalence: precompile ≡ tree-walk", () => {
   });
 
   test(`byte-identical across ${SEEDS.length} multi-hole templates`, async () => {
-    const failures: { seed: number; walk: string; template: string; deferred: string }[] = [];
+    const failures: {
+      seed: number;
+      walk: string;
+      template: string;
+      deferred: string;
+      plan: string;
+    }[] = [];
 
     for (const seed of SEEDS) {
-      const [walk, template, deferred] = await Promise.all([
+      const [walk, template, deferred, plan] = await Promise.all([
         viaWalkTemplate(genTemplate(mulberry32(seed), 3)),
         viaTemplateMulti(genTemplate(mulberry32(seed), 3)),
         viaDeferredTemplateMulti(genTemplate(mulberry32(seed), 3)),
+        viaPlanMulti(genTemplate(mulberry32(seed), 3)),
       ]);
-      if (walk !== template || walk !== deferred) failures.push({ seed, walk, template, deferred });
+      if (walk !== template || walk !== deferred || walk !== plan) {
+        failures.push({ seed, walk, template, deferred, plan });
+      }
     }
 
     if (failures.length > 0) {
@@ -326,7 +345,8 @@ describe("path equivalence: precompile ≡ tree-walk", () => {
         `${failures.length}/${SEEDS.length} templates diverged. First failing seed=${f.seed}\n` +
           `  tree-walk:   ${JSON.stringify(f.walk)}\n` +
           `  jsxTemplate: ${JSON.stringify(f.template)}\n` +
-          `  deferred:    ${JSON.stringify(f.deferred)}`,
+          `  deferred:    ${JSON.stringify(f.deferred)}\n` +
+          `  plan:        ${JSON.stringify(f.plan)}`,
       );
     }
     expect(failures.length).toBe(0);

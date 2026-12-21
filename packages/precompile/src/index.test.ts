@@ -423,7 +423,7 @@ describe("precompileTransform", () => {
 
     it("keeps descriptor plans for spreads and wide plans under positional emission", () => {
       const spread = transformPlanFn(`const a = <div id={id} {...rest} class="x" />;`);
-      expect(spread).toContain('"asa"');
+      expect(spread).toContain('vinclePlan0({ "id": (id), ...(rest), "class": ("x") })');
       expect(spread).toContain("jsxPlanDef");
       expect(spread).not.toContain("jsxPlanDefer");
       const holes = Array.from({ length: 17 }, (_, i) => `{v${i}}`).join("");
@@ -469,7 +469,7 @@ describe("precompileTransform", () => {
       const anim = transformPlan(`const a = <animate attributeName="href" values={v} />;`);
       expect(anim).toContain('"u", ["values"]');
       const spread = transformPlan(`const a = <div id={id} {...rest} class="x" />;`);
-      expect(spread).toContain('"asa"');
+      expect(spread).toContain('vinclePlan0({ "id": (id), ...(rest), "class": ("x") })');
       expect(spread).toContain('"div"');
     });
 
@@ -596,6 +596,12 @@ describe("precompileTransform", () => {
     expect(importLine).toContain("jsxEscape");
     // exactly one import from the runtime
     expect(out.match(new RegExp(RT, "g"))?.length).toBe(1);
+  });
+
+  it("keeps an indexed array in a fragment apart from the fragment's own list", () => {
+    // Deno 2.9.6 passes the value: spreading `[n][0]` would throw on a number.
+    expect(transform(`const a = <C><b /><>{[n][0]}</></C>;`)).toContain(", ([n][0])]");
+    expect(transform(`const a = <C><b /><>{n}{m}</></C>;`)).toContain(", ...([n, m])]");
   });
 
   it("lowers elements with spread attributes to direct jsx calls", () => {
@@ -913,6 +919,110 @@ describe("precompileTransform", () => {
       ["component", `<div><Foo x={1} /></div>`],
       ["spread", `<div {...spread}>x</div>`],
       ["innerHTML", `<div dangerouslySetInnerHTML={{ __html: html }} />`],
+      [
+        "nested innerHTML",
+        `<p><i title="a>b" dangerouslySetInnerHTML={{ __html: html }} /><b>{s}</b></p>`,
+        '<p><i title="a>b"><b>h</b></i><b>S</b></p>',
+      ],
+      [
+        "innerHTML of two siblings",
+        `<div><p dangerouslySetInnerHTML={{ __html: html }} /><p dangerouslySetInnerHTML={{ __html: js }} /></div>`,
+      ],
+      // Outside its <script>, the JSON is markup and the image loads.
+      [
+        "JSON-LD in head",
+        `<head><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: '{"n":"<img src=x>"}' }} /></head>`,
+        '<head><script type="application/ld+json">{"n":"<img src=x>"}</script></head>',
+      ],
+      [
+        "innerHTML after a promise attribute",
+        `<p><i title={Promise.resolve("t")} dangerouslySetInnerHTML={{ __html: html }} /></p>`,
+      ],
+      [
+        "innerHTML before a promise attribute",
+        `<p><i dangerouslySetInnerHTML={{ __html: html }} title={Promise.resolve("t")} /></p>`,
+      ],
+      [
+        "innerHTML after a promise child",
+        `<p>{Promise.resolve("t")}<i dangerouslySetInnerHTML={{ __html: html }} /></p>`,
+      ],
+      ["innerHTML null", `<p><i dangerouslySetInnerHTML={null} /></p>`],
+      ["innerHTML not a string", `() => <p><i dangerouslySetInnerHTML={{ __html: 5 }} /></p>`],
+      ["spread children", `<div class="c" {...{ children: s }} />`, '<div class="c">S</div>'],
+      ["spread element children", `<div {...{ children: [<b>{s}</b>, "<"] }} />`],
+      ["spread script children", `<script {...{ children: js }} />`, "<script>a && b</script>"],
+      ["spread svg children", `<svg {...{ children: <style>{css}</style> }} />`],
+      ["spread innerHTML", `<p><i {...{ dangerouslySetInnerHTML: { __html: html } }} /></p>`],
+      [
+        "spread innerHTML and children",
+        `() => <div {...{ dangerouslySetInnerHTML: { __html: html }, children: s }} />`,
+      ],
+      ["spread __proto__", `<div {...JSON.parse('{"__proto__":{"id":"x"},"title":"t"}')} />`],
+      ["spread under a dynamic attribute", `<p class={s}><b {...spread} /></p>`],
+      ["spread after text", `<p>{s}<b {...spread} /></p>`],
+      ["spread before an attribute", `<p><b {...spread} /><i title={s} /></p>`],
+      ["two spreads", `<div><a {...spread} /><b {...{ id: s }} /></div>`],
+      ["spread with a promise", `<p>{s}<b {...spread} title={Promise.resolve("t")} /></p>`],
+      ["spread children replaced by an empty fragment", `<div {...{ children: s }}><></></div>`],
+      ["spread children replaced by a null fragment", `<div {...{ children: s }}><>{nul}</></div>`],
+      ["spread with written text", `<p><b {...spread}>x {"a & b"} </b>y</p>`],
+      ["spread with an indexed array in a fragment", `<p {...spread}><b /><>{[zero][0]}</></p>`],
+      ["component with written text", `<p><Planned x={<Kept>a </Kept>} />{"b"}</p>`],
+      ["component attribute on two lines", `<Planned x="a\n   b" />`, "<i>a\n   b</i>"],
+      ["children as an array", `<Shape><li>a</li><li>{s}</li></Shape>`, "2: object, object"],
+      ["children of text and an element", `<Shape>a <b>b</b></Shape>`, "2: string, object"],
+      ["children literals", `<Shape>a{"b"}{1}{true}{null}</Shape>`],
+      ["children of one element", `<Shape><b>b</b></Shape>`, "object"],
+      ["children of one fragment", `<Shape><><b>b</b><i>i</i></></Shape>`, "object"],
+      ["children of a fragment and text", `<Shape><>{s}</> t</Shape>`, "2: object, string"],
+      ["children of an empty fragment", `<Shape><></></Shape>`, "object"],
+      ["children mapped by a component", `<Each><b>{s}</b><i>i</i> t</Each>`],
+      [
+        "children through a member component",
+        `<UI.Shape>a<b>b</b></UI.Shape>`,
+        "2: string, object",
+      ],
+      ["children fragment in rawtext", `<Css><>{css}</></Css>`, "<style>.a > .b</style>"],
+      ["no children", `<Shape>{/* none */}</Shape>`, "undefined"],
+      [
+        "invalid trusted html in a child never rendered",
+        `() => <Ignored><p title={Promise.resolve(s)} dangerouslySetInnerHTML={{ __html: 1 }} /></Ignored>`,
+        "THREW ERR_VINCLE_DANGEROUS_HTML",
+      ],
+      [
+        "spread child of a component",
+        `<Shape>a{...[s, <b>b</b>]}</Shape>`,
+        "3: string, string, object",
+      ],
+      ["lone spread child of a component", `<Shape>{...[s]}</Shape>`],
+      [
+        "spread child of an element",
+        `<ul>{...[1, 2].map((i) => <li>{i}</li>)}</ul>`,
+        "<ul><li>1</li><li>2</li></ul>",
+      ],
+      [
+        "lone spread child of a call",
+        `<ul {...{ id: s }}>{...[1, 2].map((i) => <li>{i}</li>)}</ul>`,
+        '<ul id="S"><li>1</li><li>2</li></ul>',
+      ],
+      [
+        "spread child of a call",
+        `<ul {...{ id: s }}>a{...[1, 2].map((i) => <li>{i}</li>)}</ul>`,
+        '<ul id="S">a<li>1</li><li>2</li></ul>',
+      ],
+      ["class array without a name", `<p class={[no && "a", yes ? "" : "b"]}>x</p>`, "<p>x</p>"],
+      ["planned component", `<div><Planned x={s} /></div>`],
+      [
+        "component shadowed by a prop",
+        `(({ Shadowed }) => <div><Shadowed x={1} /></div>)({ Shadowed: () => "prop" })`,
+        "<div>prop</div>",
+      ],
+      [
+        "component shadowed by a local",
+        `(() => { const Local = () => "local"; return <div><Local x={1} /></div>; })()`,
+        "<div>local</div>",
+      ],
+      ["component reassigned", `<div><Wrapped x={1} /></div>`, "<div><b><i>1</i></b></div>"],
       ["imbrication", `<div><span class="y">{s}</span></div>`],
       ["img void", `<img src={s} alt="a" />`],
       // The animation shapes: the element, not the attribute, decides whether
@@ -935,13 +1045,31 @@ describe("precompileTransform", () => {
       ["to-from on a div", `() => <div to={bad} from={bad} />`],
     ];
 
-    it("renders identically with and without the plugin, on all of them", async () => {
+    const PLANS = [true, true, true, true, true] as const;
+    it.each([
+      ["templates", []],
+      ["descriptor plans", PLANS],
+      ["positional plans", [...PLANS, true]],
+    ] as const)("renders identically with and without the plugin, with %s", async (_, helpers) => {
       const prelude = [
         `const s = "S"; const yes = true; const no = false; const empty = ""; const zero = 0;`,
         `const nul = null; const bad = "javascript:alert(1)"; const css = ".a > .b";`,
         `const js = "a && b"; const html = "<b>h</b>"; const spread = { z: 1 };`,
         `const styleObj = { color: "red", fontSize: 12 };`,
         `const Foo = (p: { x: number }) => "[Foo]";`,
+        `const Planned = ({ x }) => <i>{x}</i>;`,
+        `const Kept = (props) => props.children;`,
+        `const shape = (c) => (Array.isArray(c) ? c.length + ": " + c.map((x) => typeof x).join(", ") : typeof c);`,
+        `const Shape = ({ children }) => <>{shape(children)}</>;`,
+        `const UI = { Shape };`,
+        `const Ignored = () => <hr />;`,
+        `const Each = ({ children }) => <ul>{children.map((c) => <li>{c}</li>)}</ul>;`,
+        `const Css = ({ children }) => <style>{children}</style>;`,
+        `const Shadowed = ({ x }) => <i>{x}</i>;`,
+        `const Local = ({ x }) => <i>{x}</i>;`,
+        `let Wrapped = ({ x }) => <i>{x}</i>;`,
+        `const Bare = Wrapped;`,
+        `Wrapped = (props) => <b><Bare {...props} /></b>;`,
       ].join("\n");
       const body = CASES.map(([, expr], i) => `export const c${i} = ${expr};`).join("\n");
       const source = `${prelude}\n${body}`;
@@ -957,6 +1085,7 @@ describe("precompileTransform", () => {
         { runtimeSource: RT },
         jsxAttr,
         staticEscape,
+        ...helpers,
       );
       const outputPath = join(TMP, `iso-pre-${id}.tsx`);
       writeFileSync(outputPath, `/** @jsxImportSource @vincle/core */\n${result!.code}`);

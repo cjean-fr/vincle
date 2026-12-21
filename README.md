@@ -86,13 +86,14 @@ including the custom plugin, and fails on warnings. `bun run format` and the
 pre-commit hook use Bun's formatter with `.oxfmtrc.json`. The benchmark
 scripts still use the `oxfmt` JavaScript API for formatting generated text.
 
-The differential fuzzers in `@vincle/core` run a fixed seed window, so a CI
-divergence replays from the failure message alone. `VINCLE_FUZZ_SEEDS` and
-`VINCLE_FUZZ_OFFSET` widen or shift it:
+The differential fuzzers draw values for the runtime's rendering paths
+(`@vincle/core`) and JSX source for the compiler (`@vincle/precompile`). They
+run a fixed seed window, so a CI divergence replays from the failure message
+alone. `VINCLE_FUZZ_SEEDS` and `VINCLE_FUZZ_OFFSET` widen or shift it:
 
 ```bash
-cd packages/core
-VINCLE_FUZZ_SEEDS=100000 bun test tests/path-equivalence.test.ts
+cd packages/precompile
+VINCLE_FUZZ_SEEDS=20000 bun test src/emission-equivalence.test.ts
 ```
 
 ## License

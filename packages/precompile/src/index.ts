@@ -17,7 +17,7 @@ import { analyzeComponentPlans, collectNode, componentPlanDeclarations } from ".
 import { detectJsxImportSource, normalizeJsxSource } from "./jsx-source.js";
 import { normalizeRuntimeHelpers } from "./runtime-helpers.js";
 import { injectRuntimeImport } from "./runtime-import.js";
-import { positionalPlanDeclarations } from "./template-builder.js";
+import { positionalPlanDeclarations, staticTemplate } from "./template-builder.js";
 
 export type { PluginConfig, RenderAttr, RenderEscape, TransformResult } from "./types.js";
 
@@ -81,6 +81,7 @@ export default function precompileTransform(
     // on Deno's output, so Deno's output is what gets emitted.
     compatibility: helpers === null,
     plans: [],
+    statics: new Map(),
     componentPlans: new Map(),
     planPrefix,
   };
@@ -106,25 +107,34 @@ export default function precompileTransform(
   // A plan registered for a nested template loses its call site when the
   // enclosing template is planned whole; only plans the output calls are declared.
   const emitted = replacements.map((r) => r.text).concat(componentDeclarations);
-  const livePlans = ctx.plans.filter((plan) => {
-    const name = new RegExp(`(?<![\\w$])${plan.name}(?![\\w$])`);
+  const isLive = (constant: string): boolean => {
+    const name = new RegExp(`(?<![\\w$])${constant}(?![\\w$])`);
     return emitted.some((text) => name.test(text));
-  });
-  if (livePlans.length > 0 || componentDeclarations.length > 0) {
-    const declarations =
-      livePlans
-        .flatMap((plan) =>
-          plan.positional
-            ? positionalPlanDeclarations(plan)
-            : [
-                `const ${plan.name} = jsxPlanDef(${JSON.stringify(plan.parts)}, ${JSON.stringify(plan.kinds)}, ${JSON.stringify(plan.attrs)}${plan.spreadTag === null ? "" : `, ${JSON.stringify(plan.spreadTag)}`});`,
-              ],
-        )
-        .concat(componentDeclarations)
-        .join("\n") + "\n";
+  };
+  const livePlans = ctx.plans.filter((plan) => isLive(plan.name));
+  const statics = [...ctx.statics]
+    .filter(([name]) => isLive(name))
+    .map(([name, text]) => `const ${name} = ${staticTemplate("jsxStatic", text)};`);
+  // The module's own fragment: importing the runtime's could clash with a
+  // `Fragment` the author already binds.
+  const fragment = `${planPrefix}F`;
+  const fragments = emitted.some((text) => text.includes(`jsx(${fragment}, `))
+    ? [`function ${fragment}(props) { return props.children; }`]
+    : [];
+  const declarations = livePlans
+    .flatMap((plan) =>
+      plan.positional
+        ? positionalPlanDeclarations(plan)
+        : [
+            `const ${plan.name} = jsxPlanDef(${JSON.stringify(plan.parts)}, ${JSON.stringify(plan.kinds)}, ${JSON.stringify(plan.attrs)}${plan.spreadTag === null ? "" : `, ${JSON.stringify(plan.spreadTag)}`});`,
+          ],
+    )
+    .concat(statics, componentDeclarations, fragments);
+  if (declarations.length > 0) {
+    const text = declarations.join("\n") + "\n";
     const anchor = program.body.find((stmt) => stmt.type !== "ImportDeclaration");
-    if (anchor) s.appendLeft(anchor.start, declarations);
-    else s.prepend(declarations);
+    if (anchor) s.appendLeft(anchor.start, text);
+    else s.prepend(text);
   }
 
   if (!s.hasChanged()) return null;

@@ -100,6 +100,8 @@ export interface TransformContext {
   plans: PlanDefRecord[];
   /** Local components compiled to plan functions, by component name. */
   componentPlans: Map<string, ComponentPlanRecord>;
+  /** Hoisted static markup: constant name to text. */
+  statics: Map<string, string>;
   /** Identifier prefix for hoisted plan constants, chosen to avoid collisions. */
   planPrefix: string;
 }

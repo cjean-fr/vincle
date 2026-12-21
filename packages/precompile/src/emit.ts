@@ -125,29 +125,26 @@ function isEligibleElement(node: JSXElement, ctx: TransformContext, foreign: boo
   if (name.type !== "JSXIdentifier") return false;
   const tag = name.name;
   if (!isLowercaseTag(tag)) return false;
-  const briefs = node.openingElement.attributes.map((a) =>
+  const attrs = node.openingElement.attributes;
+  const briefs = attrs.map((a) =>
     a.type === "JSXSpreadAttribute"
       ? { kind: "spread" as const }
       : { kind: "attribute" as const, name: attrName(a) },
   );
-  const hasSpread = briefs.some((b) => b.kind === "spread");
-  const hasDsih = briefs.some(
+  const dsih = briefs.findIndex(
     (b) => b.kind === "attribute" && b.name === "dangerouslySetInnerHTML",
   );
-  if (hasSpread) {
-    // A spread plan lets `buildAttrs` judge the merged bag; children would
-    // make a spread `dangerouslySetInnerHTML` conflict with them, which the
-    // runtime call answers, so those stay declined. Void elements too: a
-    // spread dsih there is the runtime's refusal to make.
+  if (hasSpread(node) || dsih !== -1) {
+    // Written children, or a void element, next to a spread or to
+    // `dangerouslySetInnerHTML` may be a conflict: the runtime's refusal to
+    // make, so the element stays a call.
     if (!planEnabled(ctx) || isVoidElement(tag) || node.children.some(hasRenderableContent)) {
       return false;
     }
-  } else if (hasDsih) {
-    // A void element refuses `__html` as it refuses children: the runtime's
-    // refusal to make, so the element stays a call.
-    if (!planEnabled(ctx) || isVoidElement(tag) || node.children.some(hasRenderableContent)) {
-      return false;
-    }
+    // Trusted HTML is written after the start tag, so its hole follows every
+    // attribute's. An expression the author wrote after it would then run
+    // before it: the call keeps the written order.
+    if (!hasSpread(node) && attrs.slice(dsih + 1).some(runsAfterTrustedHtml)) return false;
   }
   // An animation writing a value (`<animate attributeName="href" values="…">`):
   // the answer needs the tag and two attributes, and a static attribute run
@@ -222,6 +219,31 @@ function hasRenderableContent(child: JSXChild): boolean {
   return true;
 }
 
+function hasSpread(node: JSXElement): boolean {
+  return node.openingElement.attributes.some((attr) => attr.type === "JSXSpreadAttribute");
+}
+
+/**
+ * Is this child written into its parent's template? A spread element is not:
+ * the runtime builds its start tag from the template's holes, so it is a
+ * template of its own.
+ */
+function isInlineElement(node: JSXElement, ctx: TransformContext, foreign: boolean): boolean {
+  return isEligibleElement(node, ctx, foreign) && !hasSpread(node);
+}
+
+/** Does an attribute after `dangerouslySetInnerHTML` run code, or replace it? */
+function runsAfterTrustedHtml(attr: JSXAttributeItem): boolean {
+  if (attr.type === "JSXSpreadAttribute") return true;
+  if (attrName(attr) === "dangerouslySetInnerHTML") return true;
+  const init = attr.value;
+  if (init === null || init.type === "Literal") return false;
+  if (init.type !== "JSXExpressionContainer") return true;
+  return (
+    init.expression.type !== "JSXEmptyExpression" && literalAttrValue(init.expression) === undefined
+  );
+}
+
 function attrName(attr: JSXAttribute): string {
   if (attr.name.type === "JSXIdentifier") return attr.name.name;
   // JSXNamespacedName: both `namespace` and `name` are JSXIdentifier nodes, so
@@ -235,6 +257,19 @@ function emitElementExpression(node: JSXElement, ctx: TransformContext): string 
   return isEligibleElement(node, ctx, false)
     ? transformElement(node, ctx)
     : transformCall(node, ctx);
+}
+
+/** A literal attribute in a call. Deno joins its lines; the runtime gets it as written. */
+function callString(value: string, ctx: TransformContext): string {
+  const decoded = decodeJsxEntities(value);
+  if (!ctx.compatibility) return JSON.stringify(decoded);
+  return JSON.stringify(
+    decoded
+      .replace(/\r?\n$/, "")
+      .split(/\r?\n/)
+      .map((line) => line.trimStart())
+      .join(" "),
+  );
 }
 
 /** Deno's fallback contract: jsx(tag, props, explicitKey). Shared by both dialects. */
@@ -270,17 +305,8 @@ function transformCall(node: JSXElement, ctx: TransformContext): string {
     const init = attr.value;
     let value: string;
     if (init === null) value = "true";
-    else if (init.type === "Literal") {
-      // Deno normalizes decoded attribute strings line by line, not JSX text.
-      const decoded = decodeJsxEntities(init.value);
-      value = JSON.stringify(
-        decoded
-          .replace(/\r?\n$/, "")
-          .split(/\r?\n/)
-          .map((line) => line.trimStart())
-          .join(" "),
-      );
-    } else if (init.type === "JSXExpressionContainer") {
+    else if (init.type === "Literal") value = callString(init.value, ctx);
+    else if (init.type === "JSXExpressionContainer") {
       if (init.expression.type === "JSXEmptyExpression") continue;
       value = processExpressionForJsx(init.expression, ctx);
     } else {
@@ -291,28 +317,108 @@ function transformCall(node: JSXElement, ctx: TransformContext): string {
     if (prop === "key" && init !== null) key = value;
     else props.push(`${JSON.stringify(prop)}: (${value})`);
   }
-  const children = callChildren(node.children, ctx);
+  const children =
+    component && !ctx.compatibility
+      ? componentChildren(node.children, ctx)
+      : callChildren(node.children, ctx);
   if (children !== undefined) props.push(`children: (${children})`);
   ctx.used.add("jsx");
   return `jsx(${tag}, ${props.length ? `{ ${props.join(", ")} }` : "null"}${key === undefined ? "" : `, (${key})`})`;
 }
 
-/** Deno's child grouping belongs to the call contract, not a foreign compiler. */
+/**
+ * One expression that is the whole content. A bracket at its start is the
+ * author's, and the parentheses keep it apart from a list written here, which
+ * the parent of a fragment spreads.
+ */
+function loneExpression(expression: string): string {
+  return expression.startsWith("[") ? `(${expression})` : expression;
+}
+
+/**
+ * The `children` a component receives, as ordinary JSX passes them: one value
+ * per child, in an array from two on, so a component may count or map them.
+ */
+function componentChildren(children: JSXChild[], ctx: TransformContext): string | undefined {
+  const values: string[] = [];
+  for (const child of children) {
+    if (child.type === "JSXText") {
+      const text = collapseJsxWhitespace(child.value);
+      if (text !== "") values.push(JSON.stringify(decodeJsxEntities(text)));
+    } else if (child.type === "JSXExpressionContainer") {
+      if (child.expression.type !== "JSXEmptyExpression") {
+        values.push(processExpressionForJsx(child.expression, ctx));
+      }
+    } else if (child.type === "JSXElement") {
+      values.push(emitElementExpression(child, ctx));
+    } else if (child.type === "JSXFragment") {
+      // One value, whatever it holds, rendered where the component puts it.
+      ctx.used.add("jsx");
+      const inner = componentChildren(child.children, ctx);
+      values.push(
+        `jsx(${ctx.planPrefix}F, ${inner === undefined ? "null" : `{ children: (${inner}) }`})`,
+      );
+    } else {
+      values.push(`...(${processExpressionForJsx(child.expression, ctx)})`);
+    }
+  }
+  if (values.length === 0) return undefined;
+  return values.length === 1 && !values[0]!.startsWith("...")
+    ? values[0]
+    : `[${values.join(", ")}]`;
+}
+
+/** Text, a literal or static markup: a child that runs nothing. */
+function isStaticChild(child: JSXChild, ctx: TransformContext): boolean {
+  if (child.type === "JSXText") return true;
+  if (child.type === "JSXElement") {
+    return ctx.statics.has(emitElementExpression(child, ctx));
+  }
+  return (
+    child.type === "JSXExpressionContainer" &&
+    (child.expression.type === "JSXEmptyExpression" ||
+      literalAttrValue(child.expression) !== undefined)
+  );
+}
+
+/**
+ * A fragment in a call: an array, never its bare content. Even empty, it is a
+ * written child, which replaces the children of a spread and conflicts with
+ * `dangerouslySetInnerHTML`; Deno drops it.
+ */
+function fragmentCall(inner: string | undefined): string {
+  return `[${inner ?? ""}]`;
+}
+
+/**
+ * Deno's child grouping, the call contract of compatibility mode. Vincle mode
+ * uses it for a host element only, where nothing reads the children but the
+ * renderer, and without the bytes Deno changes: it trims a lone text and
+ * escapes a literal that the runtime escapes again.
+ */
 function callChildren(children: JSXChild[], ctx: TransformContext): string | undefined {
   if (children.length === 0) return undefined;
   if (children.length === 1) {
     const child = children[0]!;
     if (child.type === "JSXText") {
-      return JSON.stringify(decodeJsxEntities(collapseJsxWhitespace(child.value).trimEnd()));
+      const text = collapseJsxWhitespace(child.value);
+      if (ctx.compatibility) return JSON.stringify(decodeJsxEntities(text.trimEnd()));
+      return text === "" ? undefined : JSON.stringify(decodeJsxEntities(text));
     }
     if (child.type === "JSXExpressionContainer") {
       return child.expression.type === "JSXEmptyExpression"
         ? undefined
-        : processExpressionForJsx(child.expression, ctx);
+        : loneExpression(processExpressionForJsx(child.expression, ctx));
     }
     if (child.type === "JSXElement") return emitElementExpression(child, ctx);
-    if (child.type === "JSXFragment") return callChildren(child.children, ctx);
-    return undefined;
+    if (child.type === "JSXFragment") {
+      const inner = callChildren(child.children, ctx);
+      return ctx.compatibility ? inner : fragmentCall(inner);
+    }
+    // Deno drops a spread child.
+    return ctx.compatibility
+      ? undefined
+      : `[...(${processExpressionForJsx(child.expression, ctx)})]`;
   }
   let textCount = 0;
   let serializableCount = 0;
@@ -335,19 +441,27 @@ function callChildren(children: JSXChild[], ctx: TransformContext): string | und
         expr.type === "Literal" &&
         (typeof expr.value === "number" || typeof expr.value === "string")
       ) {
-        text += typeof expr.value === "string" ? escapeContent(expr.value) : String(expr.value);
+        text +=
+          typeof expr.value === "string" && ctx.compatibility
+            ? escapeContent(expr.value)
+            : String(expr.value);
       } else {
         flush();
         expressions.push(processExpressionForJsx(expr, ctx));
       }
     } else if (child.type === "JSXElement") {
       flush();
-      if (isEligibleElement(child, ctx, false)) serializableCount++;
+      if (isInlineElement(child, ctx, false)) serializableCount++;
       expressions.push(emitElementExpression(child, ctx));
     } else if (child.type === "JSXFragment") {
       flush();
       const inner = callChildren(child.children, ctx);
-      if (inner !== undefined) expressions.push(inner.startsWith("[") ? `...(${inner})` : inner);
+      if (!ctx.compatibility) expressions.push(fragmentCall(inner));
+      else if (inner !== undefined)
+        expressions.push(inner.startsWith("[") ? `...(${inner})` : inner);
+    } else if (!ctx.compatibility) {
+      flush();
+      expressions.push(`...(${processExpressionForJsx(child.expression, ctx)})`);
     }
   }
   flush();
@@ -379,7 +493,7 @@ function callChildren(children: JSXChild[], ctx: TransformContext): string | und
     return out.build(ctx);
   }
   return expressions.length === 1 && !expressions[0]!.startsWith("...")
-    ? expressions[0]
+    ? loneExpression(expressions[0]!)
     : `[${expressions.join(", ")}]`;
 }
 
@@ -433,25 +547,26 @@ function emitOpening(
 
   const spreadPlan = planEnabled(ctx) && attrs.some((a) => a.type === "JSXSpreadAttribute");
   if (spreadPlan) {
+    // The object `jsx()` would receive, so the order, the last value written
+    // and what a spread copies stay the language's own.
     out.setSpreadTag(tag);
+    const props: string[] = [];
     for (const attr of attrs) {
       if (attr.type === "JSXSpreadAttribute") {
-        out.hole(processExpressionForJsx(attr.argument, ctx), false, "s");
+        props.push(`...(${processExpressionForJsx(attr.argument, ctx)})`);
         continue;
       }
-      const rawName = attrName(attr);
       const init = attr.value;
-      if (init === null) out.hole("true", false, "a", rawName);
-      else if (init.type === "Literal") {
-        out.hole(JSON.stringify(decodeJsxEntities(init.value)), false, "a", rawName);
-      } else if (init.type === "JSXExpressionContainer") {
-        if (init.expression.type !== "JSXEmptyExpression") {
-          out.hole(processExpressionForJsx(init.expression, ctx), false, "a", rawName);
-        }
-      } else {
-        out.hole(processExpressionForJsx(init as unknown as Expression, ctx), false, "a", rawName);
-      }
+      let value: string;
+      if (init === null) value = "true";
+      else if (init.type === "Literal") value = JSON.stringify(decodeJsxEntities(init.value));
+      else if (init.type !== "JSXExpressionContainer") {
+        value = processExpressionForJsx(init as unknown as Expression, ctx);
+      } else if (init.expression.type === "JSXEmptyExpression") continue;
+      else value = processExpressionForJsx(init.expression, ctx);
+      props.push(`${JSON.stringify(attrName(attr))}: (${value})`);
     }
+    out.hole(`{ ${props.join(", ")} }`, false, "s");
     out.static(closingBracket);
     return;
   }
@@ -473,8 +588,13 @@ function emitOpening(
     if (attr.type === "JSXAttribute") written.add(attrName(attr));
   }
 
+  let trustedHtml: JSXAttribute | undefined;
   for (const attr of attrs) {
     if (attr.type === "JSXAttribute") {
+      if (planEnabled(ctx) && attrName(attr) === "dangerouslySetInnerHTML") {
+        trustedHtml = attr;
+        continue;
+      }
       // `<div className="a" class="b">`: the runtime's batch serializer skips an
       // alias whose HTML name is also written out, so the native one wins. Here
       // each attribute is emitted on its own, so both landed in the tag and the
@@ -498,6 +618,8 @@ function emitOpening(
   }
 
   out.static(closingBracket);
+  const html = trustedHtml && attrCallValue(trustedHtml, ctx);
+  if (html) out.hole(html, false, "h");
 }
 
 /** Descriptor plans are a Vincle-dialect emission, detected at build time. */
@@ -518,15 +640,70 @@ function componentPlanEnabled(ctx: TransformContext): boolean {
 }
 
 /**
+ * How many times the module binds or assigns each name, at any depth. A name
+ * counted once means its module-level declaration wherever it is read. With a
+ * second binding or an assignment, the answer depends on where and when the
+ * name is read, and only the running program has it.
+ */
+function countBindings(body: AnyNode[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  const bind = (target: unknown): void => {
+    const node = target as AnyNode | null | undefined;
+    if (node?.type === "Identifier") {
+      const name = node["name"] as string;
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    } else if (node?.type === "ObjectPattern") {
+      for (const property of node["properties"] as AnyNode[]) {
+        bind(property.type === "Property" ? property["value"] : property);
+      }
+    } else if (node?.type === "ArrayPattern") {
+      for (const element of node["elements"] as unknown[]) bind(element);
+    } else if (node?.type === "AssignmentPattern") {
+      bind(node["left"]);
+    } else if (node?.type === "RestElement") {
+      bind(node["argument"]);
+    }
+  };
+  const visit = (node: AnyNode): boolean => {
+    switch (node.type) {
+      case "FunctionDeclaration":
+      case "FunctionExpression":
+      case "ArrowFunctionExpression":
+        bind(node["id"]);
+        for (const param of node["params"] as unknown[]) bind(param);
+        break;
+      case "VariableDeclarator":
+      case "ClassDeclaration":
+      case "ClassExpression":
+        bind(node["id"]);
+        break;
+      case "CatchClause":
+        bind(node["param"]);
+        break;
+      case "AssignmentExpression":
+      case "ForInStatement":
+      case "ForOfStatement":
+        bind(node["left"]);
+    }
+    walkChildren(node, visit);
+    return false;
+  };
+  for (const statement of body) visit(statement);
+  return counts;
+}
+
+/**
  * Collect module-level components that can be compiled to positional plan
  * functions: destructured props with simple bindings, and a body that is a
- * single JSX return. Everything else keeps the `jsx()` call, where the
- * component receives its props object exactly as written.
+ * single JSX return, under a name the module binds once. Everything else keeps
+ * the `jsx()` call, where the component receives its props object exactly as
+ * written.
  */
 export function analyzeComponentPlans(body: AnyNode[], ctx: TransformContext): void {
   if (!componentPlanEnabled(ctx)) return;
+  const bindings = countBindings(body);
   const consider = (name: string, fn: AnyNode): void => {
-    if (!/^[A-Z]/.test(name) || ctx.componentPlans.has(name)) return;
+    if (!/^[A-Z]/.test(name) || bindings.get(name) !== 1) return;
     const params = fn["params"] as AnyNode[] | undefined;
     if (!params || params.length > 1) return;
     const props: { key: string; paramText: string }[] = [];
@@ -580,21 +757,13 @@ export function analyzeComponentPlans(body: AnyNode[], ctx: TransformContext): v
       returned.type === "JSXFragment"
         ? transformFragment(returned as unknown as JSXFragment, ctx)
         : emitElementExpression(returned as unknown as JSXElement, ctx);
-    let staticText: string | undefined;
-    if (bodyText.startsWith("jsxStatic`") && bodyText.endsWith("`")) {
-      staticText = bodyText
-        .slice("jsxStatic`".length, -1)
-        .replace(/\\\$\{/g, "${")
-        .replace(/\\`/g, "`")
-        .replace(/\\\\/g, "\\");
-    }
     ctx.componentPlans.set(name, {
       name,
       planName: `${ctx.planPrefix}C${ctx.componentPlans.size}`,
       props,
       body: returned,
       isAsync: fn["async"] === true,
-      staticText,
+      staticText: ctx.statics.get(bodyText),
     });
   };
 
@@ -637,16 +806,7 @@ export function componentPlanDeclarations(ctx: TransformContext): string[] {
 function attrCallValue(attr: JSXAttribute, ctx: TransformContext): string | null {
   const init = attr.value;
   if (init === null) return "true";
-  if (init.type === "Literal") {
-    const decoded = decodeJsxEntities(init.value);
-    return JSON.stringify(
-      decoded
-        .replace(/\r?\n$/, "")
-        .split(/\r?\n/)
-        .map((line) => line.trimStart())
-        .join(" "),
-    );
-  }
+  if (init.type === "Literal") return callString(init.value, ctx);
   if (init.type === "JSXExpressionContainer") {
     if (init.expression.type === "JSXEmptyExpression") return null;
     return processExpressionForJsx(init.expression, ctx);
@@ -677,13 +837,7 @@ function planComponentCall(node: JSXElement, ctx: TransformContext): string | nu
             (attr.value.type === "JSXExpressionContainer" &&
               (attr.value.expression.type === "JSXEmptyExpression" ||
                 literalAttrValue(attr.value.expression) !== undefined))),
-      ) &&
-      (() => {
-        const children = callChildren(node.children, ctx);
-        return (
-          children === undefined || children.startsWith('"') || children.startsWith("jsxStatic`")
-        );
-      })();
+      ) && node.children.every((child) => isStaticChild(child, ctx));
     if (staticUsage) {
       const out = new TemplateBuilder();
       out.static(record.staticText);
@@ -708,7 +862,7 @@ function planComponentCall(node: JSXElement, ctx: TransformContext): string | nu
     lastIndex = index;
     args[index] = `(${value})`;
   }
-  const children = callChildren(node.children, ctx);
+  const children = componentChildren(node.children, ctx);
   if (children !== undefined) {
     const index = propIndex.get("children");
     if (index === undefined || index !== record.props.length - 1) return null;
@@ -855,7 +1009,8 @@ function foldClassArray(expr: AnyNode, ctx: TransformContext): string | null {
     if (element !== null && !classItemText(element as unknown as Expression, ctx, items))
       return null;
   }
-  return `[${items.join(", ")}].filter(Boolean).join(" ")`;
+  // No name left is no attribute, as the runtime reads an empty array.
+  return `[${items.join(", ")}].filter(Boolean).join(" ") || null`;
 }
 
 function emitAttribute(
@@ -866,19 +1021,6 @@ function emitAttribute(
 ): void {
   const rawName = attrName(attr);
   const init = attr.value;
-
-  if (rawName === "dangerouslySetInnerHTML" && planEnabled(ctx)) {
-    if (init === null) out.hole("true", false, "h");
-    else if (init.type === "Literal")
-      out.hole(JSON.stringify(decodeJsxEntities(init.value)), false, "h");
-    else if (
-      init.type === "JSXExpressionContainer" &&
-      init.expression.type !== "JSXEmptyExpression"
-    ) {
-      out.hole(processExpressionForJsx(init.expression, ctx), false, "h");
-    }
-    return;
-  }
 
   // An animation's URL-list attribute: even a literal must be judged as a
   // URL list at render, so it stays a plan hole instead of inlining.
@@ -1221,7 +1363,7 @@ function emitChildren(
     } else if (child.type === "JSXElement") {
       if (rawPlan) {
         out.rawTextHole(processExpressionForJsx(child as unknown as Expression, ctx));
-      } else if (isEligibleElement(child, ctx, foreign)) {
+      } else if (isInlineElement(child, ctx, foreign)) {
         const tag = (child.openingElement.name as JSXIdentifier).name;
         emitOpening(tag, child.openingElement.attributes, out, ctx);
         if (!isVoidElement(tag)) {
@@ -1248,7 +1390,7 @@ function emitChildren(
     } else if (child.type === "JSXFragment") {
       emitChildren(child.children, out, ctx, rawtextTag, false, foreign);
     } else if (child.type === "JSXSpreadChild") {
-      const exprText = ctx.source.slice(child.expression.start, child.expression.end);
+      const exprText = `[...(${processExpressionForJsx(child.expression, ctx)})]`;
       if (rawPlan) out.rawTextHole(exprText);
       else if (planEnabled(ctx)) out.hole(exprText, true, "d");
       else out.hole(escapeCall(exprText, ctx), true);

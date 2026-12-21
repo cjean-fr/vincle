@@ -12,21 +12,14 @@ export const MAX_POSITIONAL_HOLES = 16;
 /** May this plan be emitted as a positional function? */
 function positionalEligible(
   ctx: TransformContext,
-  parts: string[],
   kinds: string,
   spreadTag: string | null,
 ): boolean {
-  // A spread plan's start tag is judged whole by `buildAttrs` from a merged
-  // record; spelling that out positionally would duplicate the judgement
-  // instead of specializing it, so spreads keep the descriptor. A dsih plan
-  // whose parts never close the tag has nowhere for the trusted HTML to
-  // land positionally; the descriptor's assembler answers for it.
+  // A spread plan's start tag is judged whole by `buildAttrs`; spelling that
+  // out positionally would duplicate the judgement instead of specializing it,
+  // so spreads keep the descriptor.
   return (
-    ctx.helpers?.jsxPlanFn === true &&
-    spreadTag === null &&
-    !kinds.includes("s") &&
-    kinds.length <= MAX_POSITIONAL_HOLES &&
-    (!kinds.includes("h") || tagClose(parts) !== null)
+    ctx.helpers?.jsxPlanFn === true && spreadTag === null && kinds.length <= MAX_POSITIONAL_HOLES
   );
 }
 
@@ -39,66 +32,13 @@ function positionalHelpers(kinds: string): string[] {
   return used;
 }
 
-/**
- * The start tag's closing `>` in the static parts: its part index and offset,
- * quote-aware so a `>` inside a static attribute value is skipped. Attr holes
- * render balanced quotes, so quote state carries across parts. Null when no
- * part closes the tag.
- */
-function tagClose(parts: string[]): { part: number; offset: number } | null {
-  let quoteOpen = false;
-  for (let p = 0; p < parts.length; p++) {
-    const part = parts[p] ?? "";
-    for (let i = 0; i < part.length; i++) {
-      const code = part.charCodeAt(i);
-      if (code === 34) quoteOpen = !quoteOpen;
-      else if (code === 62 && !quoteOpen) return { part: p, offset: i };
-    }
-  }
-  return null;
-}
-
-/**
- * A concatenation of static parts and hole texts, empty parts omitted. With
- * a dsih insertion, the trusted-HTML text lands just after the tag's `>`
- * instead of at its hole, which sits among the attributes.
- */
-function concatExpr(
-  parts: string[],
-  holeTexts: (string | null)[],
-  upto: number,
-  dsih: { part: number; offset: number; text: string } | null = null,
-): string {
+/** The static parts and the hole texts before `upto`, concatenated, empty parts omitted. */
+function concatExpr(parts: string[], upto: number): string {
   const terms: string[] = [];
-  let lastStatic = false;
-  const pushStatic = (text: string): void => {
-    if (text === "") return;
-    if (lastStatic) {
-      terms[terms.length - 1] = JSON.stringify(
-        JSON.parse(terms[terms.length - 1] as string) + text,
-      );
-    } else {
-      terms.push(JSON.stringify(text));
-    }
-    lastStatic = true;
-  };
-  const pushHole = (text: string): void => {
-    terms.push(text);
-    lastStatic = false;
-  };
   for (let i = 0; i <= upto; i++) {
     const part = parts[i] ?? "";
-    if (dsih !== null && dsih.part === i) {
-      pushStatic(part.slice(0, dsih.offset + 1));
-      pushHole(dsih.text);
-      pushStatic(part.slice(dsih.offset + 1));
-    } else {
-      pushStatic(part);
-    }
-    // A null hole text is a dsih hole: its text lands through the insertion
-    // above, or not yet (a defer prefix before the tag closes, where the
-    // runtime assembler still holds it).
-    if (i < upto && holeTexts[i] !== null) pushHole(holeTexts[i] as string);
+    if (part !== "") terms.push(JSON.stringify(part));
+    if (i < upto) terms.push(`t${i}`);
   }
   return terms.length === 0 ? '""' : terms.join(" + ");
 }
@@ -136,15 +76,6 @@ export function positionalPlanDeclarations(plan: PlanDefRecord): string[] {
   }
   const params = [...kinds].map((_, i) => `v${i}`).join(", ");
   const values = `[${[...kinds].map((_, i) => `v${i}`).join(", ")}]`;
-  const holeTexts: (string | null)[] = [...kinds].map((kind, i) => (kind === "h" ? null : `t${i}`));
-  // Trusted HTML lands after the tag's `>`; with duplicate dsih attributes
-  // the last one wins, as in the props record `jsx()` builds.
-  const close = kinds.includes("h") ? tagClose(parts) : null;
-  const lastDsih = kinds.lastIndexOf("h");
-  const dsihAt = (upto: number): { part: number; offset: number; text: string } | null =>
-    close !== null && close.part <= upto
-      ? { part: close.part, offset: close.offset, text: `t${lastDsih}` }
-      : null;
   const body: string[] = [];
   for (let i = 0; i < kinds.length; i++) {
     const kind = kinds[i];
@@ -165,13 +96,11 @@ export function positionalPlanDeclarations(plan: PlanDefRecord): string[] {
     }
     if (kind === "a" || kind === "u" || kind === "t" || kind === "d") {
       body.push(
-        `if (t${i} === null) return jsxPlanDefer(${descriptor}, ${concatExpr(parts, holeTexts, i, dsihAt(i))}, ${values}, ${i});`,
+        `if (t${i} === null) return jsxPlanDefer(${descriptor}, ${concatExpr(parts, i)}, ${values}, ${i});`,
       );
     }
   }
-  body.push(
-    `return jsxPlanRaw(${concatExpr(parts, holeTexts, kinds.length, dsihAt(kinds.length))});`,
-  );
+  body.push(`return jsxPlanRaw(${concatExpr(parts, kinds.length)});`);
   declarations.push(`function ${name}(${params}) { ${body.join(" ")} }`);
   return declarations;
 }
@@ -189,8 +118,9 @@ export function positionalPlanDeclarations(plan: PlanDefRecord): string[] {
  *
  * Hole kinds, for plan emission: `a` attribute (the runtime serializes it
  * from metadata resolved once, separator included), `u` an animation's
- * URL-list attribute, `h` trusted HTML (`dangerouslySetInnerHTML`), `s` a
- * spread entry in a spread plan's start tag, `t` text/child expression, `d`
+ * URL-list attribute, `h` trusted HTML (`dangerouslySetInnerHTML`), written
+ * where it renders, after the tag's `>`, `s` the whole props object of a
+ * spread plan, `t` text/child expression, `d`
  * deferred child (a component call or spread child, rendered under the
  * eventual Provider). Tagged-template emission ignores kinds.
  *
@@ -229,7 +159,10 @@ export class TemplateBuilder {
     this.#deferred ||= deferred;
   }
 
-  /** Mark this template as a spread plan: the runtime builds the start tag. */
+  /**
+   * Mark this template as a spread plan: one element alone, whose start tag
+   * the runtime builds from its props.
+   */
   setSpreadTag(tag: string): void {
     this.#spreadTag = tag;
   }
@@ -281,7 +214,16 @@ export class TemplateBuilder {
       const helper = !ctx.compatibility && this.#deferred ? "jsxTemplateDeferred" : "jsxTemplate";
       const staticHelper = ctx.helpers?.jsxStatic === true ? "jsxStatic" : helper;
       ctx.used.add(staticHelper);
-      return `${staticHelper}\`${escapeForTemplate(this.#parts[0] ?? "")}\``;
+      const text = this.#parts[0] ?? "";
+      if (staticHelper !== "jsxStatic" || ctx.helpers?.jsxPlan !== true) {
+        return staticTemplate(staticHelper, text);
+      }
+      // A plan module already hoists constants: one more saves the lookup that
+      // finds the call site's fold at each render.
+      for (const [name, known] of ctx.statics) if (known === text) return name;
+      const name = `${ctx.planPrefix}S${ctx.statics.size}`;
+      ctx.statics.set(name, text);
+      return name;
     }
 
     if (!ctx.compatibility && ctx.helpers?.jsxPlan === true) {
@@ -304,7 +246,7 @@ export class TemplateBuilder {
           kinds,
           attrs,
           spreadTag: this.#spreadTag,
-          positional: positionalEligible(ctx, this.#parts, kinds, this.#spreadTag),
+          positional: positionalEligible(ctx, kinds, this.#spreadTag),
         };
         ctx.plans.push(plan);
       }
@@ -328,6 +270,11 @@ export class TemplateBuilder {
     result += "`";
     return result;
   }
+}
+
+/** A template without holes, as a tagged template. */
+export function staticTemplate(helper: string, text: string): string {
+  return `${helper}\`${escapeForTemplate(text)}\``;
 }
 
 /**

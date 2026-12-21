@@ -134,7 +134,8 @@ describe("positional plan helpers", () => {
     expect(jsxPlanText(3)).toBe("3");
     expect(jsxPlanText(null)).toBe("");
     expect(jsxPlanText(raw("<b>"))).toBe("<b>");
-    expect(jsxPlanText(["x"])).toBeNull();
+    expect(jsxPlanText(["x<", 1, null, [raw("<b>")]])).toBe("x&lt;1<b>");
+    expect(jsxPlanText(["x", [Promise.resolve("y")]])).toBeNull();
     expect(jsxPlanText(Promise.resolve("x"))).toBeNull();
     expect(jsxPlanText({ toString: () => "x" })).toBeNull();
     expect(jsxPlanAttrText(meta, "v", false)).toBe(' data-index="v"');
@@ -213,28 +214,7 @@ describe("plan eligibility shapes", () => {
     const plan = jsxPlanDef(["<div>", "</div>"], "h");
     expect((plan({ __html: "<b>x</b>" }) as RawString).value).toBe("<div><b>x</b></div>");
     expect((plan(null) as RawString).value).toBe("<div></div>");
-    expect((plan({ __html: 3 }) as RawString).value).toBe("<div>3</div>");
-  });
-
-  test("dsih text lands after the tag's >, wherever its hole sits", async () => {
-    // The transform's shape: the hole is among the attributes, the `>` in a
-    // later part.
-    const plan = jsxPlanDef(["<div", "></div>"], "h");
-    expect((plan({ __html: "<b>x</b>" }) as RawString).value).toBe("<div><b>x</b></div>");
-    const withAttr = jsxPlanDef(["<div", "", "></div>"], "ha", ["id"]);
-    expect((withAttr({ __html: "<b>x</b>" }, "a") as RawString).value).toBe(
-      '<div id="a"><b>x</b></div>',
-    );
-    // A `>` inside a quoted static attribute value is not the tag's end.
-    const quoted = jsxPlanDef(['<div title="a>b"', "></div>"], "h");
-    expect((quoted({ __html: "<b>x</b>" }) as RawString).value).toBe(
-      '<div title="a>b"><b>x</b></div>',
-    );
-    // A deferred attribute after the dsih hole: the held text still lands
-    // after the `>` once the plan resumes.
-    expect(await renderToString(withAttr({ __html: "<b>x</b>" }, Promise.resolve("a")))).toBe(
-      '<div id="a"><b>x</b></div>',
-    );
+    expect(() => plan({ __html: 3 })).toThrow("__html must be a string");
   });
 
   test("animation URL-list holes are judged whole", () => {
@@ -247,15 +227,20 @@ describe("plan eligibility shapes", () => {
     );
   });
 
-  test("spread plans merge in source order through buildAttrs", async () => {
-    const plan = jsxPlanDef(["<div", "", "", ">x</div>"], "asa", ["id", "class"], "div");
-    expect((plan("a", { class: "from-spread", title: "t" }, "written") as RawString).value).toBe(
-      '<div id="a" class="written" title="t">x</div>',
+  test("spread plans build the start tag from the props", async () => {
+    const plan = jsxPlanDef(["<div", "></div>"], "s", [], "div");
+    expect((plan({ id: "a", className: "c", hidden: false }) as RawString).value).toBe(
+      '<div id="a" class="c"></div>',
     );
-    const dsih = jsxPlanDef(["<div", "></div>"], "s", [], "div");
-    expect((dsih({ dangerouslySetInnerHTML: { __html: "<i>y</i>" } }) as RawString).value).toBe(
-      "<div><i>y</i></div>",
-    );
+    expect(await renderToString(plan({ id: Promise.resolve("a") }))).toBe('<div id="a"></div>');
+  });
+
+  test("spread plans hand content to jsx()", async () => {
+    const plan = jsxPlanDef(["<div", "></div>"], "s", [], "div");
+    const dangerouslySetInnerHTML = { __html: "<i>y</i>" };
+    expect(await renderToString(plan({ children: "<" }))).toBe("<div>&lt;</div>");
+    expect(await renderToString(plan({ dangerouslySetInnerHTML }))).toBe("<div><i>y</i></div>");
+    expect(() => plan({ dangerouslySetInnerHTML, children: "x" })).toThrow("cannot have both");
   });
 
   test("rawtext plans decide by namespace at render time", async () => {
@@ -293,6 +278,12 @@ describe("jsxTemplate", () => {
   test("template with dynamic attribute", () => {
     expect((jsxTemplate`<div ${jsxAttr("class", "foo")}>text</div>` as RawString).value).toBe(
       '<div class="foo">text</div>',
+    );
+  });
+
+  test("a dropped attribute leaves no space after a quoted >", () => {
+    expect((jsxTemplate`<i title="a>b" ${jsxAttr("id", null)}></i>` as RawString).value).toBe(
+      '<i title="a>b"></i>',
     );
   });
 

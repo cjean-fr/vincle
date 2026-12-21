@@ -41,8 +41,16 @@ const AUDITED: RawSite[] = [
     origin: "The public opt-in: the caller vouches for the markup (guide/security, `raw()` audit).",
   },
   {
+    file: "src/types.ts",
+    scope: "renderFromText",
+    kind: "new",
+    count: 2,
+    origin:
+      "The `renderText` of a plan node: plan parts, rows or a component result, rendered by `renderNode` or `serializePlanAttr` under the eventual Provider.",
+  },
+  {
     file: "src/jsx-runtime.ts",
-    scope: "jsx",
+    scope: "trustedHtml",
     kind: "raw",
     count: 2,
     origin: '`dangerouslySetInnerHTML.__html`: the React opt-in, a string or nothing (`raw("")`).',
@@ -95,26 +103,11 @@ const AUDITED: RawSite[] = [
   },
   {
     file: "src/jsx-runtime.ts",
-    scope: "renderPlanComponent",
-    kind: "new",
-    count: 2,
-    origin: "A plan component's result rendered by `renderNode` under the eventual Provider.",
-  },
-  {
-    file: "src/jsx-runtime.ts",
-    scope: "dsihText",
-    kind: "raw",
-    count: 1,
-    origin:
-      "The `__html` of a `dangerouslySetInnerHTML` value, trusted HTML by the prop's own contract.",
-  },
-  {
-    file: "src/jsx-runtime.ts",
     scope: "renderSpreadPlan",
     kind: "new",
     count: 1,
     origin:
-      "A spread plan's start tag from `buildAttrs`, joined with plan parts and serialized holes.",
+      "A spread plan's attributes from `buildAttrs`, between the two static parts of its element.",
   },
   {
     file: "src/jsx-runtime.ts",
@@ -130,22 +123,6 @@ const AUDITED: RawSite[] = [
     kind: "new",
     count: 1,
     origin: "Synchronous map rows joined from `RawString` values and `escapeContent` output.",
-  },
-  {
-    file: "src/jsx-runtime.ts",
-    scope: "renderMapParts",
-    kind: "new",
-    count: 2,
-    origin:
-      "Map rows rendered by `renderValue` under the eventual Provider, after a synchronous prefix.",
-  },
-  {
-    file: "src/jsx-runtime.ts",
-    scope: "renderPlanFrom",
-    kind: "new",
-    count: 2,
-    origin:
-      "Plan static parts joined with holes rendered by `renderValue` or `serializePlanAttr` under the eventual Provider.",
   },
   {
     file: "src/jsx-runtime.ts",

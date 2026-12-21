@@ -207,55 +207,23 @@ function vinclePlan7(v0, v1, v2) {
     );
   return jsxPlanRaw("<div>" + t0 + '<main class="main-content">' + t1 + "</main>" + t2 + "</div>");
 }
-var vinclePlan9D = jsxPlanDescriptor(
-  ['<h2>Purchases</h2><div class="purchases">', "</div>", "", "", ""],
-  "tddd",
-  [],
-);
-function vinclePlan9(v0, v1, v2, v3) {
+var vinclePlan8D = jsxPlanDescriptor(['<div class="purchases">', "</div>"], "t", []);
+function vinclePlan8(v0) {
   const t0 = typeof v0 === "string" ? jsxPlanEscape(v0) : jsxPlanText(v0);
-  if (t0 === null)
-    return jsxPlanDefer(
-      vinclePlan9D,
-      '<h2>Purchases</h2><div class="purchases">',
-      [v0, v1, v2, v3],
-      0,
-    );
-  const t1 = typeof v1 === "string" ? jsxPlanEscape(v1) : jsxPlanText(v1);
-  if (t1 === null)
-    return jsxPlanDefer(
-      vinclePlan9D,
-      '<h2>Purchases</h2><div class="purchases">' + t0 + "</div>",
-      [v0, v1, v2, v3],
-      1,
-    );
-  const t2 = typeof v2 === "string" ? jsxPlanEscape(v2) : jsxPlanText(v2);
-  if (t2 === null)
-    return jsxPlanDefer(
-      vinclePlan9D,
-      '<h2>Purchases</h2><div class="purchases">' + t0 + "</div>" + t1,
-      [v0, v1, v2, v3],
-      2,
-    );
-  const t3 = typeof v3 === "string" ? jsxPlanEscape(v3) : jsxPlanText(v3);
-  if (t3 === null)
-    return jsxPlanDefer(
-      vinclePlan9D,
-      '<h2>Purchases</h2><div class="purchases">' + t0 + "</div>" + t1 + t2,
-      [v0, v1, v2, v3],
-      3,
-    );
-  return jsxPlanRaw('<h2>Purchases</h2><div class="purchases">' + t0 + "</div>" + t1 + t2 + t3);
+  if (t0 === null) return jsxPlanDefer(vinclePlan8D, '<div class="purchases">', [v0], 0);
+  return jsxPlanRaw('<div class="purchases">' + t0 + "</div>");
 }
-var vinclePlan10D = jsxPlanDescriptor(['<html lang="en">', "<body>", "</body></html>"], "dd", []);
-function vinclePlan10(v0, v1) {
+var vinclePlan9D = jsxPlanDescriptor(['<html lang="en">', "<body>", "</body></html>"], "dd", []);
+function vinclePlan9(v0, v1) {
   const t0 = typeof v0 === "string" ? jsxPlanEscape(v0) : jsxPlanText(v0);
-  if (t0 === null) return jsxPlanDefer(vinclePlan10D, '<html lang="en">', [v0, v1], 0);
+  if (t0 === null) return jsxPlanDefer(vinclePlan9D, '<html lang="en">', [v0, v1], 0);
   const t1 = typeof v1 === "string" ? jsxPlanEscape(v1) : jsxPlanText(v1);
   if (t1 === null)
-    return jsxPlanDefer(vinclePlan10D, '<html lang="en">' + t0 + "<body>", [v0, v1], 1);
+    return jsxPlanDefer(vinclePlan9D, '<html lang="en">' + t0 + "<body>", [v0, v1], 1);
   return jsxPlanRaw('<html lang="en">' + t0 + "<body>" + t1 + "</body></html>");
 }
+var vinclePlanS0 = jsxStatic`<div class="page-content"><h2 class="title h2 mb-4">Welcome to our store</h2><p class="p text mb-0">Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nulla venenatis magna id dolor ultricies, eget pretium ligula sodales. Cras sit amet turpis nec lacus blandit placerat. Sed vestibulum est sit amet enim ultrices rutrum. Vivamus in nulla vel nunc interdum vehicula.</p><p class="p text mb-0">Pellentesque efficitur tellus id velit vehicula laoreet. Proin et neque ac dolor hendrerit elementum. Fusce auctor metus non ligula tincidunt, id gravida odio sollicitudin.</p></div>`;
+var vinclePlanS1 = jsxStatic`<h2>Purchases</h2>`;
 function vinclePlanC0(name, price, quantity) {
   return vinclePlan0(name, price, quantity);
 }
@@ -287,22 +255,25 @@ function Main({ children, name }) {
 }
 function render(name, purchases) {
   return renderToString(
-    vinclePlan10(
+    vinclePlan9(
       jsxPlanComponent(vinclePlanC1, "Head", ["Real World Example"]),
       jsx(Main, {
         name: name,
-        children: vinclePlan9(
-          jsxMap(purchases, (purchase) =>
-            jsxPlanComponent(vinclePlanC0, "PurchaseItem", [
-              purchase.name,
-              purchase.price,
-              purchase.quantity,
-            ]),
+        children: [
+          vinclePlanS1,
+          vinclePlan8(
+            jsxMap(purchases, (purchase) =>
+              jsxPlanComponent(vinclePlanC0, "PurchaseItem", [
+                purchase.name,
+                purchase.price,
+                purchase.quantity,
+              ]),
+            ),
           ),
           jsxPlanComponent(vinclePlanC4, "UserProfile", [name]),
           jsxPlanComponent(vinclePlanC5, "Sidebar", [purchases]),
-          jsxStatic`<div class="page-content"><h2 class="title h2 mb-4">Welcome to our store</h2><p class="p text mb-0">Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nulla venenatis magna id dolor ultricies, eget pretium ligula sodales. Cras sit amet turpis nec lacus blandit placerat. Sed vestibulum est sit amet enim ultrices rutrum. Vivamus in nulla vel nunc interdum vehicula.</p><p class="p text mb-0">Pellentesque efficitur tellus id velit vehicula laoreet. Proin et neque ac dolor hendrerit elementum. Fusce auctor metus non ligula tincidunt, id gravida odio sollicitudin.</p></div>`,
-        ),
+          vinclePlanS0,
+        ],
       }),
     ),
   );

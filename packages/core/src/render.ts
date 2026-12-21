@@ -11,7 +11,16 @@ import {
 } from "./escape.js";
 import { serializeChildless, serializeElement } from "./serialize.js";
 import { childNamespace, NS_HTML, type Namespace } from "./tag.js";
-import { isRawString, isTemplateNode, isVNode, providerMarker, type ProvideFn } from "./types.js";
+import {
+  isRawString,
+  isTemplateNode,
+  isVNode,
+  providerMarker,
+  RawString,
+  TemplateNode,
+  VNode,
+  type ProvideFn,
+} from "./types.js";
 
 /**
  * Render a JSX tree to an HTML string. Text is escaped; only `raw()` is not.
@@ -62,12 +71,15 @@ export function renderToString(node: unknown): Promise<string> {
 export function renderNode(vnode: unknown, ns: Namespace): string | Promise<string> {
   // Fast path for leaves and `RawString`: saves 3.5 to 7.6% on `text`, `stack`, `realworld`.
   if (typeof vnode !== "object" || vnode === null) return renderLeaf(vnode, undefined);
-  if (isRawString(vnode)) return vnode.value;
-
-  if (vnode instanceof Promise) {
-    return vnode.then((v) => renderNode(v, ns));
+  if (vnode instanceof RawString) return vnode.value;
+  // This copy's own classes first: a brand test on an element, the most common
+  // node, would only ever miss.
+  if (!(vnode instanceof VNode)) {
+    if (vnode instanceof TemplateNode) return vnode.renderText(ns);
+    if (isRawString(vnode)) return vnode.value;
+    if (vnode instanceof Promise) return vnode.then((v) => renderNode(v, ns));
+    if (Array.isArray(vnode)) return renderChildrenAsync(vnode, undefined, ns);
   }
-  if (Array.isArray(vnode)) return renderChildrenAsync(vnode, undefined, ns);
   if (isVNode(vnode)) {
     if (typeof vnode.tag === "function") {
       const comp = vnode.tag;

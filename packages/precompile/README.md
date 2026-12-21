@@ -4,7 +4,7 @@ Compile native JSX elements to template literals at build time, reducing
 allocations during rendering. Supports Vincle, Preact and Hono runtimes.
 
 Components and host elements that cannot be templated (for example, an element
-with a spread) become direct `jsx(tag, props, key)` calls. They do not rely on a
+with a spread and written children) become direct `jsx(tag, props, key)` calls. They do not rely on a
 later JSX compiler's `createElement` fallback. A valued attribute named `key`
 is passed as the third argument; `key` already present in a spread remains in
 props. Both runtime dialects keep this call shape, with no key-removal
