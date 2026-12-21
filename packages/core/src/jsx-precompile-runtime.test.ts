@@ -184,6 +184,19 @@ describe("jsxMap", () => {
     const source = { map: (cb: (v: string, i: number, a: string[]) => string) => cb("z", 0, []) };
     expect(jsxMap(source, (v) => v)).toBe("z");
   });
+
+  test("a callback that grows the array sees the entries it started with, as .map() does", async () => {
+    const grow = (map: (source: number[], row: (n: number) => unknown) => unknown) => {
+      const source = [1, 2];
+      return renderToString(
+        map(source, (n) => {
+          if (source.length < 20) source.push(n + 10);
+          return jsx("i", { children: n });
+        }),
+      );
+    };
+    expect(await grow(jsxMap)).toBe(await grow((source, row) => source.map((n) => row(n))));
+  });
 });
 
 describe("jsxPlanComponent", () => {

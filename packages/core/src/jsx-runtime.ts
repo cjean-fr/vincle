@@ -676,7 +676,9 @@ export function jsxMap(
   }
   let out = "";
   let deferred: unknown[] | null = null;
-  for (let i = 0; i < source.length; i++) {
+  // Read once, as `.map()` does: the callback may push to the array.
+  const { length } = source;
+  for (let i = 0; i < length; i++) {
     if (!(i in source)) continue;
     const row = callback(source[i], i, source);
     if (deferred !== null) {
