@@ -52,15 +52,44 @@ ssg generate && ssg deploy
 `ssg deploy` never builds the site. `--dry-run` lists the differences without
 sending anything, and `--force` sends every file again.
 
-| Target                | Publishes to                           |
-| --------------------- | -------------------------------------- |
-| `directory({ path })` | An existing local or mounted directory |
+| Target                   | Publishes to                                          |
+| ------------------------ | ----------------------------------------------------- |
+| `directory({ path })`    | An existing local or mounted directory                |
+| `s3({ bucket, region })` | An S3 bucket, or a compatible service with `endpoint` |
 
 The target keeps a `.vincle-deploy.json` file: the paths and digests of what was
 deployed. **Only files listed there are ever removed**, so files that another
 tool placed on the target stay. Assets are sent before pages, and obsolete files
 are removed last. An interrupted deployment is completed by the next one. Do not
 run two deployments to the same target at once.
+
+### S3 and compatible services
+
+```ts title="ssg.config.ts"
+import { defineConfig } from "@vincle/ssg";
+import { s3 } from "@vincle/ssg/deploy";
+
+export default defineConfig({
+  deploy: s3({
+    bucket: "my-site",
+    region: "eu-west-3",
+    cacheControl: (path) =>
+      path.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache",
+  }),
+});
+```
+
+Credentials come from `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and, when they
+are temporary, `AWS_SESSION_TOKEN`. They need `s3:GetObject`, `s3:PutObject`,
+`s3:DeleteObject` and `s3:ListBucket`. Set `endpoint` for another service, such as
+`https://<account>.r2.cloudflarestorage.com` with `region: "auto"` for Cloudflare
+R2, and `prefix` to publish under a directory of the bucket. `mimeTypes` adds or
+replaces content types by extension. Changing a header sends the affected files again.
+
+The bucket must resolve `/about` to `about/index.html`: configure its website
+hosting or the CDN in front of it.
+
+### Another storage
 
 For another storage, `fileTarget` takes functions that read, write and remove
 files, and works out the differences:
