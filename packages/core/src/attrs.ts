@@ -609,16 +609,11 @@ export function serializeTemplateAttr(key: string, value: unknown): RawString | 
 
 /**
  * An {@link ElementAttr} judged in its element: the same rule `buildAttrs`
- * applies, from the tag and the element-bound attributes around it.
+ * applies, once the template has said whether the element animates an attribute.
  */
-export function serializeInElement(
-  attr: ElementAttr,
-  tag: string,
-  element: Record<string, unknown>,
-): string {
-  const animateUrls = isAnimationTag(tag) && animationWritesUrls(element);
+export function serializeInElement(attr: ElementAttr, animates: boolean): string {
   const meta = attrMeta(attr.name);
-  if (!animateUrls || !ANIMATED_URL_ATTRIBUTES.has(meta.name) || attr.value === "") {
+  if (!animates || !ANIMATED_URL_ATTRIBUTES.has(meta.name) || attr.value === "") {
     return attr.value;
   }
   return attrFragment(attr.name, meta, attr.raw, "", URL_LIST);

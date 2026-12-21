@@ -913,6 +913,20 @@ describe("jsxTemplate judges an animation from its start tag, as jsx does", () =
     });
   }
 
+  test("a hole whose start tag cannot be read is judged as in an animation", async () => {
+    const around = [
+      ["", ""],
+      ["</p ", ">"],
+      ["<animate> ", "</animate>"],
+      ["<animate ", ""],
+    ];
+    for (const [before, after] of around) {
+      expect(await outcome(() => jsxTemplate([before!, after!], jsxAttr("to", bad)))).toBe(
+        `${before}to="#blocked"${after}`,
+      );
+    }
+  });
+
   test("the URL case is the one judged", async () => {
     expect(await outcome(CASES[0]![1])).toBe(
       '<animate attributeName="href" values="#blocked"></animate>',

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { escapeAttr } from "../src/escape.js";
 import {
+  jsxAttr,
   jsxEscape,
   jsxPlanDef,
   jsxTemplate,
@@ -282,7 +284,64 @@ const viaDeferredTemplateMulti = ({
 const viaPlanMulti = ({ frags, vals }: { frags: string[]; vals: unknown[] }): Promise<string> =>
   renderToString(jsxPlanDef(frags, "t".repeat(vals.length))(...vals));
 
+// ── An animation, judged from the template that holds it ────────────────────
+
+/**
+ * `jsx()` judges `to`/`from`/`by`/`values` from the props of the element; a
+ * template only has its static text and the holes around. Static values are the
+ * author's, and trusted on that path alone: they are harmless here.
+ */
+const ANIMATED = ["to", "from", "by", "values"];
+const ANIMATED_VALUES = ["javascript:alert(1)", "#;javascript:alert(1)", "user:1", "0;1", null];
+
+function genAnimation(r: () => number) {
+  const tag = pick(["animate", "set", "animateTransform", "a", "div"], r);
+  const names = [
+    ...(r() < 0.75 ? [pick(["attributeName", "attributename"], r)] : []),
+    ...ANIMATED.filter(() => r() < 0.4),
+    ...["title", "hidden"].filter(() => r() < 0.4),
+  ];
+  const props: Record<string, unknown> = {};
+  const frags = [`<${tag}`];
+  const holes: unknown[] = [];
+  while (names.length > 0) {
+    const name = names.splice(Math.floor(r() * names.length), 1)[0]!;
+    const dynamic = r() < 0.5;
+    let value: unknown;
+    if (name === "hidden") value = true;
+    else if (name === "title") value = pick(["a>b", ' attributeName="x" ', "it's", ""], r);
+    else if (ANIMATED.includes(name)) value = dynamic ? pick(ANIMATED_VALUES, r) : "0;1";
+    else value = pick(["href", "opacity"], r);
+    props[name] = dynamic && r() < 0.3 ? Promise.resolve(value) : value;
+    if (dynamic) {
+      frags[frags.length - 1] += " ";
+      holes.push(jsxAttr(name, props[name]));
+      frags.push("");
+    } else {
+      frags[frags.length - 1] +=
+        value === true ? ` ${name}` : ` ${name}="${escapeAttr(String(value))}"`;
+    }
+  }
+  frags[frags.length - 1] += `></${tag}>`;
+  return { tag, props, frags, holes };
+}
+
 describe("path equivalence: precompile ≡ tree-walk", () => {
+  test(`one judgement of an animation across ${SEEDS.length} random elements`, async () => {
+    for (const seed of SEEDS) {
+      const { tag, props, frags, holes } = genAnimation(mulberry32(seed));
+      const [walk, template] = await Promise.all([
+        renderToString(jsx(tag, props)),
+        renderToString(jsxTemplate(frags, ...holes)),
+      ]);
+      if (walk !== template) {
+        throw new Error(
+          `seed=${seed}\n  jsx:         ${JSON.stringify(walk)}\n  jsxTemplate: ${JSON.stringify(template)}`,
+        );
+      }
+    }
+  });
+
   test(`byte-identical output across ${SEEDS.length} random values`, async () => {
     const failures: {
       seed: number;
