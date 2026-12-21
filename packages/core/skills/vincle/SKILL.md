@@ -256,8 +256,9 @@ https://vincle.cjean.fr/llms.txt
   is left out of the sitemap with `sitemap: false`.
 - **Configure the build**: https://vincle.cjean.fr/integration/ssg/configuration.md
 - **Add images**: https://vincle.cjean.fr/integration/ssg/images.md
-- **Deploy** (`ssg deploy`, hosts, headers):
-  https://vincle.cjean.fr/integration/ssg/deployment.md
+- **Deploy** (hosts, headers):
+  https://vincle.cjean.fr/integration/ssg/deployment.md; to a server or a bucket
+  with `ssg deploy`: https://vincle.cjean.fr/integration/ssg/deploy-command.md
 
 Finish each task with the real build (`ssg generate`) and the type check, and
 report what was created and what could not be verified.

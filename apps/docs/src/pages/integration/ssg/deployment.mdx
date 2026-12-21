@@ -6,8 +6,15 @@ description: "Deploy a Vincle SSG build to any static host: output paths, a cust
 # Deployment
 
 `ssg generate` writes a plain directory: `dist/` by default. Any static host or CDN
-can serve it; there is no server runtime to deploy. This page covers what the
-host has to know about that directory.
+can serve it; there is no server runtime to deploy. How it gets there depends on
+where the site lives:
+
+- **On a hosting platform**, such as Cloudflare Pages, GitHub Pages, Netlify or
+  Vercel: the platform publishes `dist/` itself. Follow
+  [its section](#hosting-platforms).
+- **On your own server or a bucket**: [`ssg deploy`](/integration/ssg/deploy-command)
+  sends the files, and the [server configuration](#server-configuration) serves
+  them.
 
 ## What the output looks like
 
@@ -21,180 +28,79 @@ host has to know about that directory.
 | `public/robots.txt`         | `dist/robots.txt`                                    |
 
 HTML pages use directory indexes, so `/about` is served by `about/index.html`.
-Most hosts resolve this on their own; the server configurations below make it
-explicit. A route whose name already carries its extension keeps it: this is
-how `404.html.tsx` becomes a flat `404.html`.
+Hosting platforms resolve this on their own; the server configurations below
+make it explicit. A route whose name already carries its extension keeps it: this
+is how `404.html.tsx` becomes a flat `404.html`.
 
 Publish only the content of `dist/`. Every page is rendered and checked before
 `dist/` is touched, and a failed build leaves the previous site in place.
 Replacing the files is not atomic, though: let the deployment step copy `dist/`
 to the host rather than pointing a web server at it while a build runs.
 
-## Sending only what changed
+## Hosting platforms
 
-`ssg deploy` sends the output directory to a target and transfers only the files
-that differ from the last deployment. Declare the target in `ssg.config.ts`:
+These platforms serve `index.html` for directories and a root `404.html`, with a
+404 status, for missing paths. Neither needs configuration.
 
-```ts title="ssg.config.ts"
-import { defineConfig } from "@vincle/ssg";
-import { directory } from "@vincle/ssg/deploy";
+### Cloudflare Pages
 
-export default defineConfig({
-  site: "https://example.com",
-  deploy: directory({ path: "/var/www/site" }),
-});
+Set the output directory of the Git integration to `dist`, or deploy from your
+machine with `npx wrangler pages deploy dist`. Place `_headers` and `_redirects`
+files in `public/`: they are copied to the output root and honoured.
+
+### GitHub Pages
+
+Deploy with a workflow: the uploaded artifact is served as is, without a Jekyll
+build.
+
+```yaml
+# .github/workflows/deploy.yml, in a job with pages: write and id-token: write
+- run: npm run generate
+- uses: actions/upload-pages-artifact@v5
+  with:
+    path: dist
+- uses: actions/deploy-pages@v5
 ```
 
-```sh
-ssg generate && ssg deploy
+### Netlify
+
+Connect the Git repository and commit this file: every push then builds and
+publishes the site.
+
+```toml
+# netlify.toml
+[build]
+  command = "npm run generate"
+  publish = "dist"
 ```
 
-`ssg deploy` never builds the site. `--dry-run` lists the differences without
-sending anything, and `--force` sends every file again.
+To deploy from your machine instead, run `npx netlify deploy --dir=dist --prod`.
+Place `_headers` and `_redirects` files in `public/`: they are copied to the
+output root and honoured.
 
-| Target                   | Publishes to                                          |
-| ------------------------ | ----------------------------------------------------- |
-| `directory({ path })`    | An existing local or mounted directory                |
-| `s3({ bucket, region })` | An S3 bucket, or a compatible service with `endpoint` |
-| `sftp({ host, path })`   | A directory of a server, over SSH                     |
-| `netlify({ siteId })`    | A Netlify site, through its API                       |
+### Vercel
 
-Except on Netlify, the target keeps a `.vincle-deploy.json` file: the paths and digests of what was
-deployed. **Only files listed there are ever removed**, so files that another
-tool placed on the target stay. Assets are sent before pages, and obsolete files
-are removed last. An interrupted deployment is completed by the next one. Do not
-run two deployments to the same target at once.
+Set the build command and the output directory in `vercel.json`, which a Git
+integration and the `vercel` CLI both read; headers and redirects live in the
+same file:
 
-### S3 and compatible services
-
-```ts title="ssg.config.ts"
-import { defineConfig } from "@vincle/ssg";
-import { s3 } from "@vincle/ssg/deploy";
-
-export default defineConfig({
-  deploy: s3({
-    bucket: "my-site",
-    region: "eu-west-3",
-    cacheControl: (path) =>
-      path.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache",
-  }),
-});
-```
-
-Credentials come from `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and, when they
-are temporary, `AWS_SESSION_TOKEN`. They need `s3:GetObject`, `s3:PutObject`,
-`s3:DeleteObject` and `s3:ListBucket`. Set `endpoint` for another service, such as
-`https://<account>.r2.cloudflarestorage.com` with `region: "auto"` for Cloudflare
-R2, and `prefix` to publish under a directory of the bucket. `mimeTypes` adds or
-replaces content types by extension. Changing a header sends the affected files again.
-
-The bucket must resolve `/about` to `about/index.html`: configure its website
-hosting or the CDN in front of it.
-
-### A server over SSH
-
-```ts title="ssg.config.ts"
-import { defineConfig } from "@vincle/ssg";
-import { sftp } from "@vincle/ssg/deploy";
-
-export default defineConfig({
-  deploy: sftp({ host: "example.com", user: "deploy", path: "/var/www/site" }),
-});
-```
-
-This runs the `sftp` command of OpenSSH, so your keys, agent, known hosts and
-`~/.ssh/config` apply; `host` can be one of its aliases. `port` and `identityFile`
-are optional. The command never prompts: the key must be usable without a
-passphrase or held by the agent, and the host already known. The directory must
-exist, on a server running OpenSSH. Each file is uploaded under a temporary name,
-then renamed.
-
-### The Netlify API
-
-```ts title="ssg.config.ts"
-import { defineConfig } from "@vincle/ssg";
-import { netlify } from "@vincle/ssg/deploy";
-
-export default defineConfig({
-  deploy: netlify({ siteId: "00000000-0000-0000-0000-000000000000" }),
-});
-```
-
-The token comes from `NETLIFY_AUTH_TOKEN`. Netlify asks only for the contents it
-does not have, then publishes the whole site at once: a failed deployment leaves
-the published site as it was. A deployment replaces the entire site, files from
-other tools included, and `--force` has no effect.
-
-Only static files are sent. A site with functions, edge functions or settings in
-`netlify.toml` needs Netlify's own command or its Git integration, described below.
-
-### Another storage
-
-For another storage, `fileTarget` takes functions that read, write and remove
-files, and works out the differences:
-
-```ts title="deploy-target.ts"
-import { fileTarget } from "@vincle/ssg/deploy";
-
-declare const storage: {
-  get(path: string): Promise<Uint8Array | undefined>;
-  put(path: string, content: Uint8Array): Promise<void>;
-  delete(path: string): Promise<void>;
-};
-
-export const target = fileTarget({
-  name: "my storage",
-  read: (path) => storage.get(path),
-  async write(files) {
-    for (const file of files) await storage.put(file.path, await file.read());
-  },
-  async remove(paths) {
-    for (const path of paths) await storage.delete(path);
-  },
-});
-```
-
-Hosts with their own deployment command, described below, do not need `ssg deploy`.
-
-## A custom 404 page
-
-Generate the error page as a regular route, outside the sitemap. The host
-returns the 404 status; the page only supplies the markup:
-
-```tsx
-// src/pages/404.html.tsx
-export const meta = { title: "Page not found", sitemap: false };
-
-export default function NotFound() {
-  return <h1>Page not found</h1>;
+```json
+{
+  "buildCommand": "npm run generate",
+  "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ]
 }
 ```
-
-Mirror it in development so `ssg dev` behaves like the host:
-
-```ts
-// ssg.config.ts
-import { defineConfig } from "@vincle/ssg";
-
-export default defineConfig({
-  site: "https://example.com",
-  dev: { notFound: "/404.html", statuses: { "/404.html": 404 } },
-});
-```
-
-## Content types
-
-Hosts derive the `Content-Type` from the file extension. HTML, CSS, JavaScript,
-JSON and images are known everywhere. Markdown alternates (`.md`) are not: nginx
-and Caddy send them as a download unless configured. After a first deployment,
-check the type of one `.md` URL:
-
-```sh
-curl -sI https://example.com/index.md | grep -i content-type
-```
-
-`dev.mimeTypes` only affects the development server; production types belong
-to the host configuration.
 
 ## Server configuration
 
@@ -246,68 +152,45 @@ ErrorDocument 404 /404.html
 AddType "text/markdown; charset=utf-8" .md
 ```
 
-### Cloudflare Pages
+## A custom 404 page
 
-Cloudflare Pages serves `index.html` for directories and `404.html` for missing
-paths without configuration. Deploy the directory with
-`npx wrangler pages deploy dist`, or point a Git integration's output directory
-at `dist`. Place `_headers` and `_redirects` files in `public/`: they are copied
-to the output root and honoured.
+Generate the error page as a regular route, outside the sitemap. The host
+returns the 404 status; the page only supplies the markup:
 
-### GitHub Pages
+```tsx
+// src/pages/404.html.tsx
+export const meta = { title: "Page not found", sitemap: false };
 
-GitHub Pages resolves directory indexes and `404.html` too. Deploy with a
-workflow: the uploaded artifact is served as is, without a Jekyll build.
-
-```yaml
-# .github/workflows/deploy.yml, in a job with pages: write and id-token: write
-- run: npm run generate
-- uses: actions/upload-pages-artifact@v5
-  with:
-    path: dist
-- uses: actions/deploy-pages@v5
-```
-
-### Netlify
-
-Netlify resolves directory indexes and picks up a root `404.html` on its own:
-it is served with a 404 status for any path that does not resolve to a file.
-Deploy the directory with `npx netlify deploy --dir=dist --prod`, or point a
-Git integration's publish directory at `dist`:
-
-```toml
-# netlify.toml
-[build]
-  command = "npm run generate"
-  publish = "dist"
-```
-
-Place `_headers` and `_redirects` files in `public/`: they are copied to the
-output root and honoured.
-
-### Vercel
-
-Vercel resolves directory indexes too, and serves a root `404.html` with a 404
-status for any request that matches no file, without configuration. Set the
-output directory in `vercel.json`, which a Git integration and the `vercel`
-CLI both read; headers and redirects live in the same file:
-
-```json
-{
-  "outputDirectory": "dist",
-  "headers": [
-    {
-      "source": "/assets/(.*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=31536000, immutable"
-        }
-      ]
-    }
-  ]
+export default function NotFound() {
+  return <h1>Page not found</h1>;
 }
 ```
+
+Mirror it in development so `ssg dev` behaves like the host:
+
+```ts
+// ssg.config.ts
+import { defineConfig } from "@vincle/ssg";
+
+export default defineConfig({
+  site: "https://example.com",
+  dev: { notFound: "/404.html", statuses: { "/404.html": 404 } },
+});
+```
+
+## Content types
+
+Hosts derive the `Content-Type` from the file extension. HTML, CSS, JavaScript,
+JSON and images are known everywhere. Markdown alternates (`.md`) are not: nginx
+and Caddy send them as a download unless configured. After a first deployment,
+check the type of one `.md` URL:
+
+```sh
+curl -sI https://example.com/index.md | grep -i content-type
+```
+
+`dev.mimeTypes` only affects the development server; production types belong
+to the host configuration.
 
 ## Serving under a base path
 
@@ -334,7 +217,7 @@ with an `alias` to the directory; the error page becomes `/docs/404.html`.
 The output does not carry HTTP headers: set them on the host. Vite's hashed
 files never change and can be cached for a long time as immutable. HTML and
 Markdown should be revalidated, so a new deployment shows up immediately. With
-Cloudflare Pages:
+Cloudflare Pages or Netlify:
 
 ```text
 # public/_headers

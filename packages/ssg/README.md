@@ -73,7 +73,7 @@ everything. See [Incremental builds](https://vincle.cjean.fr/integration/ssg/con
 
 `ssg deploy` sends the files that differ from the last deployment to the target set
 in `deploy`, imported from `@vincle/ssg/deploy`. See
-[Deployment](https://vincle.cjean.fr/integration/ssg/deployment#sending-only-what-changed).
+[ssg deploy](https://vincle.cjean.fr/integration/ssg/deploy-command).
 
 Dev output lives in the OS temporary directory, outside Vite's watched project.
 Both `DevServer.close()` and `server.vite.close()` perform full SSG cleanup;
@@ -146,3 +146,4 @@ releases. Pin the exact version you install.
 - [Images](https://vincle.cjean.fr/integration/ssg/images): generated variants, `<Picture>`, converters
 - [Build a blog](https://vincle.cjean.fr/integration/ssg/blog): listings, tags and a feed
 - [Deployment](https://vincle.cjean.fr/integration/ssg/deployment): hosts, error page, content types, caching
+- [ssg deploy](https://vincle.cjean.fr/integration/ssg/deploy-command): server, S3 and custom targets
