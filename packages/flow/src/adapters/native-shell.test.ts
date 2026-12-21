@@ -25,6 +25,95 @@ describe("native template preparation", () => {
     }
   });
 
+  it("reads attributes however they are written", () => {
+    for (const [html, expected] of [
+      ["<template\nfor=a>", "<template\ndata-for=a>"],
+      ["<template\tid=x/y\ffor=a>", "<template\tid=x/y\fdata-for=a>"],
+      ["<template hidden/for = 'a>b' >", "<template hidden/data-for = 'a>b' >"],
+      ['<template id\r= "for" for>', '<template id\r= "for" data-for>'],
+      ["<template é for=a>", "<template é data-for=a>"],
+    ] as const) {
+      expect(prepareNativeTemplates(html)).toEqual({ html: expected, active: true });
+    }
+    const other = "<template form=a data-format=b x=for y=src></template>";
+    expect(prepareNativeTemplates(other)).toEqual({ html: other, active: false });
+  });
+
+  it("knows which templates are inside another", () => {
+    const inert = (inner: string) => `<template id="t">${inner}</template>`;
+    const include = '<template src="/a"></template>';
+    for (const [html, active] of [
+      [inert(include), false],
+      [inert(inert("") + include), false],
+      [inert("") + include, true],
+      ["</template>" + inert(include), false],
+      ["</template>" + include, true],
+    ] as const) {
+      expect(prepareNativeTemplates(html).active).toBe(active);
+    }
+  });
+
+  it("reads on after a comment and after an element read as text", () => {
+    for (const before of [
+      "<!-- < > -->",
+      "<!---->",
+      "<!-->",
+      "<!--->",
+      "<script>a</b></SCRIPT\n>",
+      "</title>",
+      "</>",
+    ]) {
+      expect(prepareNativeTemplates(`${before}<template for=a>`)).toEqual({
+        html: `${before}<template data-for=a>`,
+        active: true,
+      });
+    }
+  });
+
+  it("finds a template after characters that change length in lower case", () => {
+    expect(
+      prepareNativeTemplates('<p>İstanbul</p><template for="nav" src="/n"></template>'),
+    ).toEqual({
+      html: '<p>İstanbul</p><template data-for="nav" src="/n"></template>',
+      active: true,
+    });
+  });
+
+  it("finds a template after a < that opens no tag", () => {
+    expect(prepareNativeTemplates('1 < 2 <template for="nav"></template>').html).toBe(
+      '1 < 2 <template data-for="nav"></template>',
+    );
+  });
+
+  it("stops where the parser would: an unclosed quote, comment, script or a plaintext", () => {
+    for (const open of [
+      '<a title="',
+      "<a title='",
+      "<!-- ",
+      "<script>",
+      "<title>",
+      "<plaintext>",
+    ]) {
+      const html = `${open}<template for=nav></template>`;
+      expect(prepareNativeTemplates(html)).toEqual({ html, active: false });
+    }
+  });
+
+  it("returns on a document that ends inside a tag", () => {
+    for (const end of [
+      "<",
+      "</",
+      "<di",
+      "<div cla",
+      "<div class=",
+      "<div class=a",
+      "<script>a</scr",
+    ]) {
+      const html = `<template></template>${end}`;
+      expect(prepareNativeTemplates(html)).toEqual({ html, active: false });
+    }
+  });
+
   it("keeps inert templates free of runtime requirements", () => {
     expect(
       prepareNativeTemplates('<template><template for="nav" src="/nav.html"></template></template>')
@@ -36,6 +125,8 @@ describe("native template preparation", () => {
   it("ignores template text in comments, attributes, scripts, styles and textareas", () => {
     for (const html of [
       '<!-- <template for="nav" src="/nav.html"> -->',
+      '<!-- > <template for="nav" src="/nav.html"> -->',
+      "<div data-note='> <template for=nav src=/nav.html>'></div>",
       '<div data-note="<template for=nav src=/nav.html>"></div>',
       '<script>const text = "<template for=nav src=/nav.html>";</script>',
       '<script>const text = "</scripture><template for=nav src=/nav.html>";</script>',
