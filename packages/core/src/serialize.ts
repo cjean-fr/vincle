@@ -10,11 +10,12 @@
 export { isValidTag, invalidTagMessage, isVoidElement, voidChildrenMessage } from "./tag.js";
 
 /**
- * The two ends of an element's tag, joined once per tag name: `<div` and `</div>`
- * are the same strings on every element, and building them each time allocates
- * two strings per node. Bounded, so a tag name taken from data cannot grow it.
+ * The ends of an element's tag, joined once per tag name: `<div`, `</div>`, and
+ * `<div>` for an element with no attributes. They are the same strings on every
+ * element, and building them each time allocates several strings per node.
+ * Bounded, so a tag name taken from data cannot grow it.
  */
-const TAG_ENDS = new Map<string, readonly [open: string, close: string]>();
+const TAG_ENDS = new Map<string, readonly [open: string, close: string, bare: string]>();
 const TAG_ENDS_MAX = 256;
 
 /**
@@ -31,9 +32,10 @@ const TAG_ENDS_MAX = 256;
 export function serializeElement(tag: string, attrStr: string, content: string): string {
   let ends = TAG_ENDS.get(tag);
   if (ends === undefined) {
-    ends = [`<${tag}`, `</${tag}>`];
+    ends = [`<${tag}`, `</${tag}>`, `<${tag}>`];
     if (TAG_ENDS.size < TAG_ENDS_MAX) TAG_ENDS.set(tag, ends);
   }
+  if (attrStr === "") return ends[2] + content + ends[1];
   return ends[0] + attrStr + ">" + content + ends[1];
 }
 

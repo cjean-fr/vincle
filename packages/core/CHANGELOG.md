@@ -8,6 +8,7 @@
 - Trim the precompiled runtime's hot paths: bare attribute openings are built once, style property names are cached and arrays are escaped in one pass.
 - Memoize escaped attribute values per attribute name, and stop for a name whose values keep changing. A name such as `id` or `href` that carries data no longer fills a shared cache, pays for a lookup that always misses, or keeps its values in memory. `escapeAttr` itself no longer caches.
 - Resume a deferred precompiled plan without re-reading its static parts, and allocate no closure per plan component.
+- Write the start tag of an element without attributes from one prebuilt string.
 
 ### Fixed
 
