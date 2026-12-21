@@ -4,6 +4,7 @@ import path from "node:path";
 import type { DeployFile, DeployReport, DeployTarget } from "./types.js";
 
 import { diagnose, failure } from "../errors.js";
+import { isValidRelativePath } from "../outputs.js";
 
 /** Send the generated site to its target. */
 export async function runDeploy(
@@ -30,17 +31,18 @@ async function siteFiles(directory: string): Promise<DeployFile[]> {
   const walk = async (current: string) => {
     for (const entry of await readdir(current, { withFileTypes: true })) {
       const source = path.join(current, entry.name);
+      const name = path.relative(directory, source).split(path.sep).join("/");
       if (entry.isDirectory()) await walk(source);
-      else if (entry.isFile())
+      else if (entry.isFile() && isValidRelativePath(name))
         files.push({
-          path: path.relative(directory, source).split(path.sep).join("/"),
+          path: name,
           source,
           read: () => readFile(source),
         });
       else
-        throw failure(`Cannot deploy a link or a special file: ${source}`, {
+        throw failure(`Cannot deploy this entry of the site: ${source}`, {
           reason: "DEPLOY_FAILED",
-          hint: "The output directory must hold regular files only. Run ssg generate again.",
+          hint: "The output directory must hold regular files without a backslash in their names, not links. Run ssg generate again.",
           context: { file: source },
         });
     }

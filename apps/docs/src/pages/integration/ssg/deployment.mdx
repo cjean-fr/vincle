@@ -56,6 +56,7 @@ sending anything, and `--force` sends every file again.
 | ------------------------ | ----------------------------------------------------- |
 | `directory({ path })`    | An existing local or mounted directory                |
 | `s3({ bucket, region })` | An S3 bucket, or a compatible service with `endpoint` |
+| `sftp({ host, path })`   | A directory of a server, over SSH                     |
 
 The target keeps a `.vincle-deploy.json` file: the paths and digests of what was
 deployed. **Only files listed there are ever removed**, so files that another
@@ -88,6 +89,24 @@ replaces content types by extension. Changing a header sends the affected files 
 
 The bucket must resolve `/about` to `about/index.html`: configure its website
 hosting or the CDN in front of it.
+
+### A server over SSH
+
+```ts title="ssg.config.ts"
+import { defineConfig } from "@vincle/ssg";
+import { sftp } from "@vincle/ssg/deploy";
+
+export default defineConfig({
+  deploy: sftp({ host: "example.com", user: "deploy", path: "/var/www/site" }),
+});
+```
+
+This runs the `sftp` command of OpenSSH, so your keys, agent, known hosts and
+`~/.ssh/config` apply; `host` can be one of its aliases. `port` and `identityFile`
+are optional. The command never prompts: the key must be usable without a
+passphrase or held by the agent, and the host already known. The directory must
+exist, on a server running OpenSSH. Each file is uploaded under a temporary name,
+then renamed.
 
 ### Another storage
 
