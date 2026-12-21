@@ -52,6 +52,18 @@ describe("jsxStatic", () => {
 });
 
 describe("jsxPlanDef", () => {
+  test("a script in a hole under a static <svg> is escaped as markup", async () => {
+    const script = jsx("script", { children: "</script><img onerror=x>" });
+    const inSvg = jsxPlanDef(["<svg>", "</svg>"], "d");
+    expect(await renderToString(inSvg(script))).toBe(
+      "<svg><script>&lt;/script&gt;&lt;img onerror=x&gt;</script></svg>",
+    );
+    const inDiv = jsxPlanDef(["<div>", "</div>"], "d");
+    expect(await renderToString(inDiv(script))).toBe(
+      "<div><script>\\u003c/script><img onerror=x></script></div>",
+    );
+  });
+
   test("renders attr and text holes with plan metadata", () => {
     const row = jsxPlanDef(["<li", ">", "</li>"], "at", ["data-index"]);
     expect((row(3, "<x>") as RawString).value).toBe('<li data-index="3">&lt;x&gt;</li>');

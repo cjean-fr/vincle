@@ -87,11 +87,14 @@ export class RawUrl {
  * runtime is not supported.
  */
 export class TemplateNode implements Promise<RawString> {
-  readonly [Symbol.toStringTag] = "Promise";
   /** `ns`: the parsing rules where the template is placed, for the holes that hold a `<script>` or `<style>`. */
   readonly render: (ns?: Namespace) => RawString | Promise<RawString>;
   constructor(render: (ns?: Namespace) => RawString | Promise<RawString>) {
     this.render = render;
+  }
+
+  get [Symbol.toStringTag](): string {
+    return "Promise";
   }
 
   // oxlint-disable-next-line unicorn/no-thenable -- Preserves await on jsxTemplate for existing callers.

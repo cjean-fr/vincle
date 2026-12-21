@@ -28,7 +28,7 @@ import { annotateComponentError, renderNode, renderRawtextChild, settleCapped } 
 import { isVoidElement, voidChildrenMessage } from "./serialize.js";
 import { invalidTagMessage, isValidTag, NS_HTML, type Namespace } from "./tag.js";
 import { renderElementAttr } from "./template-attrs.js";
-import { holeNamespace } from "./template-namespace.js";
+import { holeNamespace, mayLeaveHtml } from "./template-namespace.js";
 import {
   VNode,
   raw,
@@ -356,6 +356,10 @@ export interface PlanDef {
   /** Entry names for a spread plan's leading attr/spread holes, else null. */
   readonly entryNames: readonly (string | null)[] | null;
   readonly spreadTag: string | null;
+  /** Whether a hole holds trusted HTML that must wait for the start tag to close. */
+  readonly hasDsih: boolean;
+  /** Whether the static parts open foreign content, so a hole may leave HTML. */
+  readonly mayLeaveHtml: boolean;
 }
 
 export type JsxPlan = (...values: unknown[]) => RawString | TemplateNode;
@@ -421,6 +425,8 @@ function makePlanDef(
     attrMetas,
     entryNames: spreadTag === null ? null : entryNames,
     spreadTag,
+    hasDsih: kinds.includes("h"),
+    mayLeaveHtml: mayLeaveHtml(parts),
   };
 }
 
@@ -525,6 +531,8 @@ export function jsxPlanDefer(
  * hole instead. The scan is quote-aware so a `>` inside a static attribute
  * value is not mistaken for the tag's end; attr holes render balanced
  * quotes, so quote state carries across parts unchanged.
+ *
+ * `null` for a plan without such a hole: its parts are appended unread.
  */
 interface TagState {
   closed: boolean;
@@ -542,8 +550,8 @@ function scanTagPart(part: string, quoteOpen: boolean): { gt: number; quoteOpen:
   return { gt: -1, quoteOpen: quote };
 }
 
-function appendPlanPart(state: TagState, out: string, part: string): string {
-  if (state.closed) return out + part;
+function appendPlanPart(state: TagState | null, out: string, part: string): string {
+  if (state === null || state.closed) return out + part;
   const { gt, quoteOpen } = scanTagPart(part, state.quoteOpen);
   state.quoteOpen = quoteOpen;
   if (gt === -1) return out + part;
@@ -555,12 +563,12 @@ function appendPlanPart(state: TagState, out: string, part: string): string {
 }
 
 function appendPlanHole(
-  state: TagState,
+  state: TagState | null,
   out: string,
   kind: string | undefined,
   text: string,
 ): string {
-  if (kind === "h" && !state.closed) {
+  if (kind === "h" && state !== null && !state.closed) {
     state.pending = text;
     return out;
   }
@@ -568,7 +576,8 @@ function appendPlanHole(
 }
 
 /** The tag state after static parts `0..upto`, for a plan resuming mid-tag. */
-function tagStateThrough(plan: PlanDef, values: unknown[], upto: number): TagState {
+function tagStateThrough(plan: PlanDef, values: unknown[], upto: number): TagState | null {
+  if (!plan.hasDsih) return null;
   const state: TagState = { closed: false, quoteOpen: false, pending: null };
   for (let i = 0; i <= upto && !state.closed; i++) {
     const { gt, quoteOpen } = scanTagPart(plan.parts[i] ?? "", state.quoteOpen);
@@ -590,7 +599,9 @@ function tagStateThrough(plan: PlanDef, values: unknown[], upto: number): TagSta
 
 function renderPlan(plan: PlanDef, values: unknown[]): RawString | TemplateNode {
   if (plan.spreadTag !== null) return renderSpreadPlan(plan, values);
-  const state: TagState = { closed: false, quoteOpen: false, pending: null };
+  const state: TagState | null = plan.hasDsih
+    ? { closed: false, quoteOpen: false, pending: null }
+    : null;
   let out = appendPlanPart(state, "", plan.parts[0] ?? "");
   for (let i = 0; i < plan.kinds.length; i++) {
     const text = syncPlanHole(plan, values, i);
@@ -681,7 +692,8 @@ function renderPlanHole(
   }
   if (kind === "h") return dsihText(v);
   if (kind === "r") return typeof v === "string" ? v : String(v);
-  return renderValue(v, holeNamespace(plan.parts, ns, i));
+  const holeNs = ns === NS_HTML && !plan.mayLeaveHtml ? ns : holeNamespace(plan.parts, ns, i);
+  return renderValue(v, holeNs);
 }
 
 function renderPlanFrom(
@@ -832,6 +844,17 @@ export function jsxPlanComponent(
   return new PlanComponentNode(planFn, name, args);
 }
 
+/** `render` of every {@link PlanComponentNode}: shared, so a node allocates no closure. */
+function renderPlanComponent(
+  this: PlanComponentNode,
+  ns: Namespace = NS_HTML,
+): RawString | Promise<RawString> {
+  const rendered = this.renderText(ns);
+  return rendered instanceof Promise
+    ? rendered.then((text) => new RawString(text))
+    : new RawString(rendered);
+}
+
 /**
  * A plan component awaiting its Provider. `renderText` is the fast path the
  * plan and map renderers take: it calls the plan function and renders its
@@ -839,41 +862,36 @@ export function jsxPlanComponent(
  * owes the public `TemplateNode` contract.
  */
 class PlanComponentNode extends TemplateNode {
-  readonly #planFn: (...args: any[]) => unknown;
-  readonly #name: string;
-  readonly #args: unknown[];
+  private readonly planFn: (...args: any[]) => unknown;
+  private readonly name: string;
+  private readonly args: unknown[];
 
   constructor(planFn: (...args: any[]) => unknown, name: string, args: unknown[]) {
-    super((ns = NS_HTML) => {
-      const rendered = this.renderText(ns);
-      return rendered instanceof Promise
-        ? rendered.then((text) => new RawString(text))
-        : new RawString(rendered);
-    });
-    this.#planFn = planFn;
-    this.#name = name;
-    this.#args = args;
+    super(renderPlanComponent);
+    this.planFn = planFn;
+    this.name = name;
+    this.args = args;
   }
 
   renderText(ns: Namespace): string | Promise<string> {
     let result: unknown;
     try {
-      result = this.#planFn(...this.#args);
+      result = this.planFn(...this.args);
     } catch (error) {
-      return Promise.reject(annotateComponentError(error, this.#name));
+      return Promise.reject(annotateComponentError(error, this.name));
     }
     if (result instanceof Promise) {
       return result.then(
         (value) => renderNode(value, ns),
         (error: unknown) => {
-          throw annotateComponentError(error, this.#name);
+          throw annotateComponentError(error, this.name);
         },
       );
     }
     try {
       return renderNode(result, ns);
     } catch (error) {
-      return Promise.reject(annotateComponentError(error, this.#name));
+      return Promise.reject(annotateComponentError(error, this.name));
     }
   }
 }

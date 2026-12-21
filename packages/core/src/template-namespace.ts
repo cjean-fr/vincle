@@ -44,7 +44,7 @@ export function holeNamespace(
 let lastClean: object | undefined;
 
 /** Does the text hold a `<svg` or `<math`, in any letter case? Allocates nothing. */
-function mayLeaveHtml(templates: ArrayLike<string>): boolean {
+export function mayLeaveHtml(templates: ArrayLike<string>): boolean {
   for (let i = 0; i < templates.length; i++) {
     const text = templates[i] ?? "";
     for (let at = text.indexOf("<"); at !== -1; at = text.indexOf("<", at + 1)) {

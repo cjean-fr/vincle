@@ -95,7 +95,7 @@ const AUDITED: RawSite[] = [
   },
   {
     file: "src/jsx-runtime.ts",
-    scope: "PlanComponentNode",
+    scope: "renderPlanComponent",
     kind: "new",
     count: 2,
     origin: "A plan component's result rendered by `renderNode` under the eventual Provider.",
