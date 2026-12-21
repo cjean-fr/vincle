@@ -97,6 +97,14 @@ async function nearest(root: string, names: readonly string[]): Promise<string |
   return undefined;
 }
 
+/** The fields of the project's manifest that decide where an import leads. */
+async function manifestImports(root: string): Promise<unknown[]> {
+  const manifest = await nearest(root, ["package.json"]);
+  if (!manifest) return [];
+  const content = JSON.parse(await readFile(manifest, "utf8")) as Record<string, unknown>;
+  return [content["name"], content["imports"], content["exports"]];
+}
+
 /**
  * Packages linked from a workspace, transitively: the lockfile identifies every
  * other package, but not the sources of these ones.
@@ -212,6 +220,7 @@ export class RenderCache {
         process.versions,
         await digestTree(import.meta.dirname),
         await digestOf(lockfile),
+        await manifestImports(root),
         await Promise.all((await linkedPackages(root)).map(digestTree)),
         await Promise.all(config.files.toSorted().map(digestOf)),
         config.mode,
@@ -323,9 +332,16 @@ export class RenderCache {
     }
   }
 
+  /** A file's content, and the settings that compile it. */
   private digest(file: string): Promise<string> {
     let pending = this.digests.get(file);
-    if (!pending) this.digests.set(file, (pending = digestOf(file)));
+    if (!pending) {
+      const settings = this.modules.fileKey?.(file);
+      pending = digestOf(file).then((digest) =>
+        digest === MISSING || settings === undefined ? digest : sha256(digest + settings),
+      );
+      this.digests.set(file, pending);
+    }
     return pending;
   }
 

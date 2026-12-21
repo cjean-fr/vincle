@@ -121,6 +121,40 @@ test("client assets, Vite settings and the lockfile invalidate every page", asyn
   expect((await generate()).reused).toBe(1);
 }, 60_000);
 
+test("a changed module resolution invalidates the pages, wherever it is configured", async () => {
+  const paths = (target: string) =>
+    JSON.stringify({ compilerOptions: { paths: { "@shared/*": [target] } } });
+  const { put, generate } = await site({
+    "one/title.ts": 'export const title = "one";',
+    "two/title.ts": 'export const title = "two";',
+    "src/pages/index.tsx": `import {title} from "@shared/title"; export default () => <p>{title}</p>;`,
+    "src/pages/import.tsx": `import {title} from "#shared/title"; export default () => <p>{title}</p>;`,
+    "package.json": '{"type":"module","imports":{"#shared/*":"./one/*.ts"}}',
+    "config/aliases.json": paths("../one/*"),
+    "config/base.json": '{"extends":"./aliases.json"}',
+    "tsconfig.json": '{"extends":"./config/base.json"}',
+    "bun.lock": "{}",
+  });
+  const changed = async (name: string, content: string, page: string, title: string) => {
+    expect((await generate()).reused).toBe(2);
+    await put(name, content);
+    const { files } = await generate();
+    expect(files[page]).toBe(`<p>${title}</p>`);
+  };
+  await generate();
+  await changed("config/aliases.json", paths("../two/*"), "index.html", "two");
+  // The merged options count, not the text of the files.
+  await put(
+    "config/base.json",
+    '{"extends":"./aliases.json","compilerOptions":{"strict":true}} //',
+  );
+  expect((await generate()).reused).toBe(2);
+  await changed("tsconfig.json", paths("./one/*"), "index.html", "one");
+  await changed("src/tsconfig.json", paths("../two/*"), "index.html", "two");
+  const manifest = '{"type":"module","imports":{"#shared/*":"./two/*.ts"}}';
+  await changed("package.json", manifest, "import/index.html", "two");
+}, 60_000);
+
 test("a page listing the others is rendered on every build, without declaring anything", async () => {
   const { put, generate } = await site({
     "src/pages/blog/first.md": "---\ntitle: First\n---\n\nHello.",
@@ -131,6 +165,10 @@ test("a page listing the others is rendered on every build, without declaring an
     "src/pages/sample.mdx":
       'Text {1 + 1}\n\n```ts\nimport fs from "node:fs";\nawait fetch(new Date());\n```',
     "src/pages/clock.mdx": "export const year = () => typeof Date.now()\n\n{year()}",
+    "src/pages/temporal.tsx": "export default () => <p>{typeof Temporal.Now.instant()}</p>;",
+    "src/pages/date.tsx": "export default () => <p>{typeof Date()}</p>;",
+    "src/pages/env.tsx": `import {env} from "node:process"; export default () => <p>{env.HOME}</p>;`,
+    "src/pages/env-fields.tsx": `const {env} = process; export default () => <p>{env.HOME}</p>;`,
   });
   await generate();
   await put("src/pages/blog/second.md", "---\ntitle: Second\n---\n\nMore.");

@@ -18,6 +18,7 @@ import { withBase } from "./base.js";
 import { clientEntries } from "./conventions.js";
 import { failure, diagnose } from "./errors.js";
 import { createModuleLoader, vincleExternals } from "./modules.js";
+import { compilerOptionsReader } from "./tsconfig.js";
 import { flattenPlugins, loadViteConfig } from "./vite-config.js";
 
 /**
@@ -246,6 +247,10 @@ async function createViteModules(
     hash.update(JSON.stringify([server.config.env, server.config.define]));
     for (const file of [...configFiles].toSorted()) hash.update(await readFile(file));
     loader.modules.key = hash.digest("hex");
+    const compilerOptions = await compilerOptionsReader(server.config.tsconfig);
+    if (compilerOptions) loader.modules.fileKey = compilerOptions;
+    // A page whose aliases cannot be identified is rendered every time.
+    else delete loader.modules.trace;
     return {
       modules: loader.modules,
       async dispose() {

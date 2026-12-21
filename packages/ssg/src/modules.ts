@@ -6,6 +6,7 @@ import { isRunnableDevEnvironment, type Plugin, type ViteDevServer } from "vite"
 import type { ModuleLoader } from "./types.js";
 
 import { diagnose, failure } from "./errors.js";
+import { compilerOptionsReader } from "./tsconfig.js";
 import { compiledReadsUndeclaredInput, readsUndeclaredInput } from "./undeclared.js";
 
 const suffix = ".vincle-compiled.js";
@@ -74,6 +75,8 @@ export function createModuleLoader(importSource: string, sourceDirectory: string
       return undefined;
     },
     transform(code, id) {
+      // The options are read once, now: an edit during the build cannot pass for what compiled this file.
+      modules.fileKey?.(id);
       if (compiled.has(id) || id.includes("/node_modules/") || /[?&](?:raw|url|inline)\b/.test(id))
         return;
       if (readsUndeclaredInput(code)) undeclared.add(id);
@@ -184,13 +187,14 @@ export function createModuleLoader(importSource: string, sourceDirectory: string
     const env = environment();
     const changed = new Set<string>();
     const files = new Set([...env.moduleGraph.fileToModulesMap.keys(), ...originals, ...watched]);
+    const compilerOptions = await compilerOptionsReader(server.config.tsconfig);
     await Promise.all(
       [...files].map(async (file) => {
         if (compiled.has(file) || file.includes("/node_modules/")) return;
         let stamp = "missing";
         try {
           const info = await stat(file);
-          stamp = `${info.mtimeMs}:${info.ctimeMs}:${info.size}`;
+          stamp = `${info.mtimeMs}:${info.ctimeMs}:${info.size}:${compilerOptions?.(file)}`;
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         }

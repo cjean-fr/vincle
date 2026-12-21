@@ -205,6 +205,49 @@ test("compiled MDX link retarget and removal do not retain obsolete compiled mod
   }
 }, 20_000);
 
+test("a changed tsconfig alias, inherited or not, renders its pages again", async () => {
+  const root = await mkdtemp(path.join(import.meta.dirname, "../.ssg-dev-alias-"));
+  const put = async (name: string, content: string) => {
+    await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+    await writeFile(path.join(root, name), content);
+  };
+  const paths = (target: string) =>
+    JSON.stringify({ compilerOptions: { paths: { "@shared/*": [target] } } });
+  for (const title of ["one", "two", "three"])
+    await put(`${title}/title.ts`, `export const title = "shared ${title}";`);
+  await put("base.json", paths("./one/*"));
+  await put("tsconfig.json", '{"extends":"./base.json"}');
+  await put(
+    "src/index.tsx",
+    'import {title} from "@shared/title"; export default () => <p>{title}</p>;',
+  );
+  const server = await dev({
+    root,
+    assets: false,
+    vite: {
+      configFile: false,
+      logLevel: "silent",
+      resolve: { tsconfigPaths: true },
+      server: { host: "127.0.0.1", port: 0, watch: null },
+    },
+  });
+  try {
+    const address = server.vite.httpServer!.address();
+    if (!address || typeof address === "string") throw new Error("Expected listening server");
+    const served = async () => (await fetch(`http://127.0.0.1:${address.port}/`)).text();
+    expect(await served()).toContain("shared one");
+    await put("base.json", paths("./two/*"));
+    await server.rebuild();
+    expect(await served()).toContain("shared two");
+    await put("tsconfig.json", paths("./three/*"));
+    await server.rebuild();
+    expect(await served()).toContain("shared three");
+  } finally {
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}, 20_000);
+
 test("preserveSymlinks keeps compiled MDX identity and imports on the link side", async () => {
   const root = await mkdtemp(path.join(import.meta.dirname, "../.ssg-dev-mdx-preserve-"));
   await mkdir(path.join(root, "src"));

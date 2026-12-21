@@ -96,8 +96,9 @@ run. The summary counts the reused pages:
 ```
 
 The inputs of a page are its source, the modules and layouts it imports, its
-`meta`, and the files passed to `context.watch`. The configuration, the lockfile
-and the client assets are inputs of every page.
+`meta`, the files passed to `context.watch`, and the `tsconfig` options that
+compile them, `extends` included. The configuration, the lockfile, `imports` in
+`package.json` and the client assets are inputs of every page.
 
 **A page that reads anything else must say so.** Watch the file it reads, or set
 `meta.incremental: false` when the input is not a file:

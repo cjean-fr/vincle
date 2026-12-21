@@ -4,9 +4,9 @@
  * author sets `meta.incremental: true`.
  */
 const imports =
-  /\b(?:from|import|require)\s*\(?\s*["'](?:(?:node:)?(?:fs|fs\/promises|child_process|https?|net|os)|(?:node|bun):sqlite|bun)["']/;
+  /\b(?:from|import|require)\s*\(?\s*["'](?:(?:node:)?(?:fs|fs\/promises|child_process|https?|net|os|process)|(?:node|bun):sqlite|bun)["']/;
 const reads =
-  /\bimport\.meta\.glob\b|\bdiscoverPages\b|\bfetch\s*\(|\bprocess\.env\b|\b(?:Bun|Deno)\.|\bDate\.now\s*\(|\bnew Date\b(?!\s*\(\s*[^\s)])|\bMath\.random\s*\(|\brandomUUID\s*\(/;
+  /\bimport\.meta\.glob\b|\bdiscoverPages\b|\bfetch\s*\(|\bprocess\.env\b|\}\s*=\s*process\b|\b(?:Bun|Deno)\.|\bDate\.now\s*\(|\bDate\s*\(\s*\)|\bTemporal\.Now\b|\bnew Date\b(?!\s*\(\s*[^\s)])|\bMath\.random\s*\(|\brandomUUID\s*\(/;
 const strings = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
 
 export function readsUndeclaredInput(code: string): boolean {

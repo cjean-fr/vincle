@@ -109,6 +109,8 @@ export interface ModuleLoader {
   trace?(file: string): ModuleTrace;
   /** Identifies the compiler settings that change the evaluated modules. */
   key?: string;
+  /** Identifies the settings that apply to one file only, such as those of its tsconfig. */
+  fileKey?(file: string): string | undefined;
 }
 
 export interface ModuleTrace {
