@@ -293,28 +293,6 @@ export function settleCapped(
 }
 
 /**
- * Run steps in document order: each starts after the previous one completes,
- * and a rejection stops the rest. The callback receives the accumulated text
- * and returns its replacement. The engine's own sibling lists use
- * `settleCapped` instead.
- *
- * @internal
- */
-export async function sequenceFrom<T>(
-  prefix: string,
-  items: readonly T[],
-  from: number,
-  step: (out: string, item: T, index: number) => string | Promise<string>,
-): Promise<string> {
-  let out = prefix;
-  for (let i = from; i < items.length; i++) {
-    const next = step(out, items[i]!, i);
-    out = typeof next === "string" ? next : await next;
-  }
-  return out;
-}
-
-/**
  * Render one child, carrying the rawtext rule of `<script>` / `<style>`.
  *
  * Wrapped strings (promise, iterable) follow the rule: rawtext never decodes

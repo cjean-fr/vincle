@@ -7,7 +7,6 @@ import {
   isLowercaseTag,
   isValidAttrName,
   isVoidElement,
-  hasSpreadOrInnerHTML,
   remapAttrName,
   RUNTIME_SOURCE,
   URL_ATTRIBUTES,
@@ -32,36 +31,6 @@ describe("core", () => {
     it("returns false for non-alpha first char", () => {
       expect(isLowercaseTag("123")).toBe(false);
       expect(isLowercaseTag("")).toBe(false);
-    });
-  });
-
-  describe("hasSpreadOrInnerHTML", () => {
-    it("returns false for simple attrs", () => {
-      expect(
-        hasSpreadOrInnerHTML([
-          { kind: "attribute" as const, name: "class" },
-          { kind: "attribute" as const, name: "id" },
-        ]),
-      ).toBe(false);
-    });
-
-    it("returns true for spread attrs", () => {
-      expect(
-        hasSpreadOrInnerHTML([
-          { kind: "attribute" as const, name: "class" },
-          { kind: "spread" as const },
-        ]),
-      ).toBe(true);
-    });
-
-    it("returns true for dangerouslySetInnerHTML", () => {
-      expect(
-        hasSpreadOrInnerHTML([{ kind: "attribute" as const, name: "dangerouslySetInnerHTML" }]),
-      ).toBe(true);
-    });
-
-    it("returns false for empty iterable", () => {
-      expect(hasSpreadOrInnerHTML([])).toBe(false);
     });
   });
 

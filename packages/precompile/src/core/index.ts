@@ -99,14 +99,6 @@ export interface AttrBrief {
   name?: string;
 }
 
-export function hasSpreadOrInnerHTML(attrs: Iterable<AttrBrief>): boolean {
-  for (const a of attrs) {
-    if (a.kind === "spread") return true;
-    if (a.name === "dangerouslySetInnerHTML") return true;
-  }
-  return false;
-}
-
 /**
  * Does this element have to be left to the runtime?
  *
