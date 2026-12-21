@@ -61,5 +61,41 @@ ruleTester.run("no-global-jsx-namespace", noGlobalJsxNamespace, {
         },
       ],
     },
+    // The import goes below what only counts at the top of a file.
+    ...[
+      "/** @jsxImportSource @vincle/core */",
+      "/** The list. */\n// @ts-nocheck",
+      '/// <reference types="node" />',
+      "#!/usr/bin/env bun",
+      '"use strict";',
+      '// @ts-expect-error untyped\nimport list from "list";\nimport "./setup";',
+    ].map((top) => ({
+      code: `${top}\ntype A = JSX.Fragment;`,
+      output: `${top}\nimport type { JSX } from "@vincle/core";\ntype A = JSX.Fragment;`,
+      errors: [{ messageId: "preferImportedJsx" as const }],
+    })),
+    {
+      // The comment stays with the declaration it documents.
+      code: "/** A list. */\ntype A = JSX.Fragment;",
+      output: 'import type { JSX } from "@vincle/core";\n/** A list. */\ntype A = JSX.Fragment;',
+      errors: [{ messageId: "preferImportedJsx" }],
+    },
+    {
+      // `VNode` is already there: the suggestion only renames.
+      code: 'import type { VNode } from "@vincle/core";\ntype A = JSX.Element | VNode;',
+      output:
+        'import type { VNode } from "@vincle/core";\nimport type { JSX } from "@vincle/core";\ntype A = JSX.Element | VNode;',
+      errors: [
+        {
+          messageId: "preferImportedJsx",
+          suggestions: [
+            {
+              messageId: "useVNode",
+              output: 'import type { VNode } from "@vincle/core";\ntype A = VNode | VNode;',
+            },
+          ],
+        },
+      ],
+    },
   ],
 });

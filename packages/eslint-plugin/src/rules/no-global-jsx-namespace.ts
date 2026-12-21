@@ -15,9 +15,32 @@ function isImported(sourceCode: any, name: string): boolean {
   return false;
 }
 
+/** A compiler pragma or a `/// <reference>`: a statement above it turns it into a plain comment. */
+const TOP_COMMENT = /@(?:jsx|ts-)|^\/\s*</;
+
+/** The last part of the file an import must not be written above, if any. */
+function topOfFile(sourceCode: any): { range: [number, number] } | undefined {
+  const { body } = sourceCode.ast;
+  const statement = body.findLast(
+    (node: any) => node.type === "ImportDeclaration" || node.directive !== undefined,
+  );
+  if (statement) return statement;
+  const start = body[0]?.range[0] ?? 0;
+  const comment = sourceCode
+    .getAllComments()
+    .findLast((node: any) => node.range[1] <= start && TOP_COMMENT.test(node.value));
+  if (comment) return comment;
+  const shebang = /^#!.*/.exec(sourceCode.getText());
+  return shebang ? { range: [0, shebang[0].length] } : undefined;
+}
+
 function importFix(fixer: RuleFixer, sourceCode: any, name: string): RuleFix | null {
   if (isImported(sourceCode, name)) return null;
-  return fixer.insertTextBeforeRange([0, 0], `import type { ${name} } from "${VINCLE_CORE}";\n`);
+  const statement = `import type { ${name} } from "${VINCLE_CORE}";`;
+  const top = topOfFile(sourceCode);
+  return top
+    ? fixer.insertTextAfter(top, `\n${statement}`)
+    : fixer.insertTextBeforeRange([0, 0], `${statement}\n`);
 }
 
 export const noGlobalJsxNamespace: RuleModule = {
