@@ -5,7 +5,7 @@ import { loadConfigFromFile, mergeConfig, type ConfigEnv } from "vite";
 
 import type { SsgConfig, SsgConfigEnv } from "./config.js";
 
-import { build, buildSummary } from "./build.js";
+import { buildIncremental, build, buildSummary } from "./build.js";
 import { dev } from "./dev.js";
 import { diagnose, failure } from "./errors.js";
 
@@ -21,6 +21,7 @@ const help = `Usage: ssg <dev|generate> [options]
   --config <file>  Use a specific SSG configuration
   --root <path>    Project directory (default: current directory)
   --mode <name>    Configuration mode (default: development or production)
+  --no-incremental Render every page instead of reusing unchanged ones
   --port <number> Development server port
   --host <host>   Development server address
   --help          Show this help
@@ -39,6 +40,7 @@ function cliArguments(args: string[]) {
       config: { type: "string" },
       root: { type: "string" },
       mode: { type: "string" },
+      incremental: { type: "boolean" },
       port: { type: "string" },
       host: { type: "string" },
       help: { type: "boolean", short: "h" },
@@ -59,6 +61,8 @@ function cliArguments(args: string[]) {
   const command = requested === "dev" ? "dev" : "generate";
   if (command === "generate" && (values.port !== undefined || values.host !== undefined))
     throw invalidCommand("--port and --host apply only to ssg dev.");
+  if (command === "dev" && values.incremental !== undefined)
+    throw invalidCommand("--incremental and --no-incremental apply only to ssg generate.");
   const port = values.port === undefined ? undefined : Number(values.port);
   if (
     port !== undefined &&
@@ -73,21 +77,25 @@ export async function runCli(args: string[]): Promise<void> {
   if (!parsed) return;
   const { values, command, port } = parsed;
   const root = path.resolve(values.root ?? process.cwd());
+  const mode = values.mode ?? (command === "dev" ? "development" : "production");
+  const files = new Set<string>();
   const config = await loadSsgConfig(
     root,
-    {
-      command: command === "dev" ? "serve" : "generate",
-      mode: values.mode ?? (command === "dev" ? "development" : "production"),
-    },
+    { command: command === "dev" ? "serve" : "generate", mode },
     values.config,
+    files,
   );
-  const { dev: development, ...shared } = config;
+  const { dev: development, incremental = true, ...shared } = config;
   const projectRoot = values.root ? root : path.resolve(root, shared.root ?? ".");
   process.chdir(projectRoot);
   if (command === "generate") {
     const started = performance.now();
-    const { files } = await build({ ...shared, root: projectRoot });
-    console.log(buildSummary(files, performance.now() - started));
+    const options = { ...shared, root: projectRoot };
+    const result =
+      (values.incremental ?? incremental)
+        ? await buildIncremental(options, { files: [...files], mode })
+        : { ...(await build(options)), reused: 0 };
+    console.log(buildSummary(result.files, performance.now() - started, result.reused));
     return;
   }
   const serverPromise = dev({
@@ -149,6 +157,8 @@ export async function loadSsgConfig(
   root: string,
   env: SsgConfigEnv,
   explicit?: string,
+  /** Receives the configuration file and its imports. */
+  files?: Set<string>,
 ): Promise<SsgConfig> {
   return diagnose(
     async () => {
@@ -180,6 +190,8 @@ export async function loadSsgConfig(
           hint: "Check the configuration file and its default export.",
           context: { file },
         });
+      for (const dependency of [loaded.path, ...loaded.dependencies])
+        files?.add(path.resolve(root, dependency));
       return loaded.config as SsgConfig;
     },
     "Could not load SSG configuration",

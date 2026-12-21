@@ -136,13 +136,13 @@ file works the same way for files that are not pages.
 `meta` (or the frontmatter) reaches the page, its layout and the plugins. A few
 fields have a meaning for the build:
 
-| Field         | Effect                                                       |
-| ------------- | ------------------------------------------------------------ |
-| `title`       | Free for the layout to use                                   |
-| `sitemap`     | `false` leaves the page out of `sitemap.xml`                 |
-| `layout`      | A layout path relative to the page, or `false` for none      |
-| `locale`      | The page language, for the multilingual sitemap              |
-| `incremental` | `false` re-renders the page on every change during `ssg dev` |
+| Field         | Effect                                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `title`       | Free for the layout to use                                                                                                           |
+| `sitemap`     | `false` leaves the page out of `sitemap.xml`                                                                                         |
+| `layout`      | A layout path relative to the page, or `false` for none                                                                              |
+| `locale`      | The page language, for the multilingual sitemap                                                                                      |
+| `incremental` | `false` always renders the page; `true` declares every input, see [Incremental builds](/integration/ssg/concepts#incremental-builds) |
 
 Type your own fields by augmenting `SsgMeta`:
 

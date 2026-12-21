@@ -28,6 +28,7 @@ import {
   type OgImageWork,
 } from "./og-image.js";
 import { generateSite, generateSiteCached, type PublicationCache } from "./outputs.js";
+import { RenderCache, type RenderCacheConfig } from "./render-cache.js";
 import { fullUrl, urlForPath } from "./routes.js";
 import { sitemapOutputs } from "./sitemap.js";
 
@@ -59,19 +60,25 @@ async function exists(file: string): Promise<boolean> {
   }
 }
 
-/** One-line build report: generated HTML pages and elapsed time. */
-export function buildSummary(files: readonly string[], milliseconds: number): string {
+/** One-line build report: generated HTML pages, elapsed time and pages reused from the last build. */
+export function buildSummary(files: readonly string[], milliseconds: number, reused = 0): string {
   const pages = files.filter((file) => file.endsWith(".html")).length;
   const duration =
     milliseconds < 1000
       ? `${Math.round(milliseconds)} ms`
       : `${(milliseconds / 1000).toFixed(2)} s`;
-  return `${pages} ${pages === 1 ? "page" : "pages"} generated in ${duration}`;
+  return `${pages} ${pages === 1 ? "page" : "pages"} generated in ${duration}${reused ? ` (${reused} reused)` : ""}`;
 }
 
 /** Build routes, all their outputs, assets and sitemap before publishing. */
 export async function build(options: SsgOptions = {}): Promise<{ files: string[] }> {
-  return runBuild(options);
+  const { files } = await runBuild(options);
+  return { files };
+}
+
+/** Internal `ssg generate` path: reuse the pages rendered by a previous run. */
+export function buildIncremental(options: SsgOptions, config: RenderCacheConfig) {
+  return runBuild(options, undefined, undefined, undefined, config);
 }
 
 /** Internal dev path; production builds never share this cache. */
@@ -89,16 +96,21 @@ function runBuild(
   cache?: PageCacheSession,
   publication?: PublicationCache,
   session?: AssetSession,
+  config?: RenderCacheConfig,
 ) {
-  return diagnose(() => buildInternal(options, cache, publication, session), "SSG build failed", {
-    reason: "BUILD_FAILED",
-    hint: "Check the configuration and original cause. Correct the failing input or filesystem operation before retrying.",
-    context: {
-      root: options.root ?? process.cwd(),
-      src: options.src ?? "src",
-      out: options.out ?? "dist",
+  return diagnose(
+    () => buildInternal(options, cache, publication, session, config),
+    "SSG build failed",
+    {
+      reason: "BUILD_FAILED",
+      hint: "Check the configuration and original cause. Correct the failing input or filesystem operation before retrying.",
+      context: {
+        root: options.root ?? process.cwd(),
+        src: options.src ?? "src",
+        out: options.out ?? "dist",
+      },
     },
-  });
+  );
 }
 
 /** Validate the public URL and locale configuration before preparing assets. */
@@ -171,7 +183,9 @@ async function buildInternal(
   cache?: PageCacheSession,
   publication?: PublicationCache,
   session?: AssetSession,
-): Promise<{ files: string[] }> {
+  config?: RenderCacheConfig,
+): Promise<{ files: string[]; reused: number }> {
+  const startedAt = Date.now();
   const { root, src, out } = buildPaths(options);
   const site = siteConfiguration(options);
   const handlers = resolveHandlers(options.handlers);
@@ -208,6 +222,7 @@ async function buildInternal(
   let preparedBuilds: readonly AssetBuild[] = [];
   let disposeModules: (() => Promise<void>) | undefined;
   let result: { files: string[] };
+  let renders: RenderCache | undefined;
   try {
     try {
       const runtime = options.runtime ?? vincleRuntime;
@@ -227,9 +242,22 @@ async function buildInternal(
       const renderRuntime = assetRuntime(runtime, preparedAssets.builds);
       const urls = new Map<string, SsgMeta>();
       const htmlOutputs: { path: string; url: string; meta: SsgMeta }[] = [];
+      renders = config
+        ? await RenderCache.open(options, config, {
+            root,
+            src,
+            importSource: runtime.importSource,
+            modules: preparedAssets.modules,
+            assets: preparedAssets.builds,
+            startedAt,
+          })
+        : undefined;
+      const discoveryModules = renders?.discoveryModules() ?? preparedAssets.modules;
       const discover = (discovery: DiscoverPagesOptions) =>
         discoverPages({
           ...discovery,
+          modules:
+            discovery.modules === discoveryModules ? preparedAssets.modules : discovery.modules,
           handlers: cache
             ? Object.fromEntries(
                 Object.entries(resolveHandlers(discovery.handlers)).map(([extension, handler]) => [
@@ -237,13 +265,15 @@ async function buildInternal(
                   handler ? cache.wrap(handler) : false,
                 ]),
               )
-            : discovery.handlers,
+            : renders
+              ? renders.track(resolveHandlers(discovery.handlers))
+              : discovery.handlers,
         });
-      const discovery = { src, handlers, runtime: renderRuntime, modules: preparedAssets.modules };
+      const discovery = { src, handlers, runtime: renderRuntime, modules: discoveryModules };
       const pages = (
         await (options.discover ? options.discover(discovery, discover) : discover(discovery))
       ).toReversed();
-      const renderPage = createPageRenderer();
+      const renderPage = createPageRenderer(renders);
       const contexts: PageContext[] = [];
       const pageCache = cache;
       const resolveOgImage = ogImageResolver(src);
@@ -403,7 +433,8 @@ async function buildInternal(
   } finally {
     await rm(work, { recursive: true, force: true });
   }
-  return result;
+  await renders?.prune();
+  return { ...result, reused: renders?.reused ?? 0 };
 }
 
 /** Validate translation groups and add their alternate links to the sitemap. */

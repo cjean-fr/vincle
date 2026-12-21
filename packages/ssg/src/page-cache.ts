@@ -22,7 +22,7 @@ interface Entry {
 }
 
 /** Avoid retaining a cache transaction through dependency-collector closures. */
-function trackedSource(source: SourceContext) {
+export function trackedSource(source: SourceContext) {
   const originalWatch = source.watch;
   const originalModules = source.modules;
   const direct = new Set<string>();

@@ -84,6 +84,68 @@ automatically at 50,000 URLs or 52,428,800 uncompressed UTF-8 bytes, with
 serve the site under a prefix, set `site` to the origin and `base` to the
 prefix; `build({ sitemap: false })` disables generation globally.
 
+## Incremental builds
+
+`ssg generate` keeps the rendered pages in `node_modules/.cache/vincle-ssg` and
+renders a page again only when one of its inputs changed. The result is the same
+as a full build: discovery, `publish` hooks, social cards and the sitemap always
+run. The summary counts the reused pages:
+
+```text
+120 pages generated in 1.32 s (118 reused)
+```
+
+The inputs of a page are its source, the modules and layouts it imports, its
+`meta`, and the files passed to `context.watch`. The configuration, the lockfile
+and the client assets are inputs of every page.
+
+**A page that reads anything else must say so.** Watch the file it reads, or set
+`meta.incremental: false` when the input is not a file:
+
+```tsx title="src/pages/status.tsx"
+import { getStatus } from "some-api-client";
+
+export const meta = { title: "Status", incremental: false };
+
+export default async function Status() {
+  return <p>{(await getStatus()).label}</p>;
+}
+```
+
+The build helps with the common cases. When a page, or a project file it imports,
+uses `fetch`, `node:fs`, `process.env`, the current date, `import.meta.glob` or
+`discoverPages`, the page is always rendered. It cannot see what an installed
+package reads: the example above needs its `incremental: false`.
+
+Set `meta.incremental: true` on such a page once all the files it reads are
+watched:
+
+```tsx title="src/pages/team.tsx"
+import type { PageContext } from "@vincle/ssg";
+import { readFile } from "node:fs/promises";
+
+export const meta = { title: "Team", incremental: true };
+
+export default async function Team({ watch }: PageContext) {
+  const file = new URL("../team.json", import.meta.url);
+  watch("../team.json");
+  const team: string[] = JSON.parse(await readFile(file, "utf8"));
+  return (
+    <ul>
+      {team.map((name) => (
+        <li>{name}</li>
+      ))}
+    </ul>
+  );
+}
+```
+
+Dynamic routes, and pages touched by a plugin or handler that does not declare
+`incremental: true`, are always rendered. In CI, restore
+`node_modules/.cache` between runs. `ssg generate --no-incremental` renders
+everything once, `incremental: false` in `ssg.config.ts` always does, and
+`build()` called from a script is always a full build.
+
 ## Publication and errors
 
 All output production, compilation and validation finish before replacing the

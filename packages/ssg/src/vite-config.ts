@@ -43,6 +43,8 @@ export async function loadViteConfig(
   config: InlineConfig,
   root: string,
   env: ConfigEnv,
+  /** Receives the configuration file and its imports. */
+  files?: Set<string>,
 ): Promise<InlineConfig> {
   const loaded =
     config.configFile === false
@@ -53,6 +55,8 @@ export async function loadViteConfig(
           root,
           config.logLevel,
         );
+  if (loaded)
+    for (const file of [loaded.path, ...loaded.dependencies]) files?.add(path.resolve(root, file));
   const merged: InlineConfig = mergeConfig(loaded?.config ?? {}, config);
   // Vite's merge skips null, which explicitly disables file watching.
   if (config.server?.watch === null) merged.server = { ...merged.server, watch: null };

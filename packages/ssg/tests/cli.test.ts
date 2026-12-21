@@ -46,6 +46,10 @@ test("compiled CLI builds TypeScript configuration and diagnoses bad commands/co
   expect(result.code).toBe(0);
   expect(result.stdout).toMatch(/^1 page generated in \d+(?: ms|\.\d\d s)$/m);
   expect(await readFile(path.join(root, "dist/index.html"), "utf8")).toContain("CLI first");
+  expect((await command(["generate"], root)).stdout).toMatch(
+    /^1 page generated in .+ \(1 reused\)$/m,
+  );
+  expect((await command(["generate", "--no-incremental"], root)).stdout).not.toContain("reused");
   expect(await readFile(path.join(root, "dist/sitemap.xml"), "utf8")).toContain(
     "https://example.test/",
   );

@@ -66,6 +66,11 @@ and `generate` for `ssg generate`. Shared fields use `SsgOptions`;
 Projects whose renderers use Bun APIs run the executable with
 `bun run --bun ssg dev` / `bun run --bun ssg generate`; the package CLI also works with Node.
 
+`ssg generate` reuses the pages whose inputs did not change since the last run:
+source, imports, layouts, `meta` and files passed to `context.watch`. A page that
+reads anything else sets `meta.incremental: false`. `--no-incremental` renders
+everything. See [Incremental builds](https://vincle.cjean.fr/integration/ssg/concepts#incremental-builds).
+
 Dev output lives in the OS temporary directory, outside Vite's watched project.
 Both `DevServer.close()` and `server.vite.close()` perform full SSG cleanup;
 the CLI handles SIGINT/SIGTERM. SIGKILL cannot be intercepted. Configuration

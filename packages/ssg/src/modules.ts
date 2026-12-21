@@ -6,6 +6,7 @@ import { isRunnableDevEnvironment, type Plugin, type ViteDevServer } from "vite"
 import type { ModuleLoader } from "./types.js";
 
 import { diagnose, failure } from "./errors.js";
+import { compiledReadsUndeclaredInput, readsUndeclaredInput } from "./undeclared.js";
 
 const suffix = ".vincle-compiled.js";
 const sourceOf = (file: string) => (file.endsWith(suffix) ? file.slice(0, -suffix.length) : file);
@@ -36,6 +37,7 @@ export function createModuleLoader(importSource: string, sourceDirectory: string
   const originals = new Set<string>();
   const forgotten = new Set<unknown>();
   const stamps = new Map<string, string>();
+  const undeclared = new Set<string>();
   let server: ViteDevServer;
   /**
    * Native module resolution keys linked files by their target unless
@@ -70,6 +72,12 @@ export function createModuleLoader(importSource: string, sourceDirectory: string
         return compiled.get(id);
       }
       return undefined;
+    },
+    transform(code, id) {
+      if (compiled.has(id) || id.includes("/node_modules/") || /[?&](?:raw|url|inline)\b/.test(id))
+        return;
+      if (readsUndeclaredInput(code)) undeclared.add(id);
+      else undeclared.delete(id);
     },
   };
   function environment() {
@@ -155,6 +163,8 @@ export function createModuleLoader(importSource: string, sourceDirectory: string
         origins.set(id, file);
         if (compiled.get(id) !== code) {
           compiled.set(id, code);
+          if (compiledReadsUndeclaredInput(code)) undeclared.add(id);
+          else undeclared.delete(id);
           invalidate(id);
         }
       }
@@ -169,6 +179,7 @@ export function createModuleLoader(importSource: string, sourceDirectory: string
       );
     },
   };
+  modules.trace = trace;
   async function refresh() {
     const env = environment();
     const changed = new Set<string>();
@@ -235,13 +246,17 @@ export function createModuleLoader(importSource: string, sourceDirectory: string
     }
     return changed;
   }
-  function dependencies(file: string) {
+  const dependencies = (file: string) => trace(file).files;
+  function trace(file: string) {
+    let reads = false;
     const graph = environment().moduleGraph;
     const files = new Set<string>([file]);
     const seen = new Set<unknown>();
     const visit = (node: NonNullable<ReturnType<typeof graph.getModuleById>>) => {
       if (seen.has(node)) return;
       seen.add(node);
+      // A virtual module's content comes from a plugin, not from a file.
+      if (node.id && (undeclared.has(node.id) || node.id.startsWith("\0"))) reads = true;
       if (node.file) files.add(sourceOf(node.file));
       for (const dependency of node.importedModules) visit(dependency);
     };
@@ -264,7 +279,7 @@ export function createModuleLoader(importSource: string, sourceDirectory: string
       for (const dependency of current.imports) collect(dependency);
     };
     for (const id of ids) collect(id);
-    return files;
+    return { files, undeclared: reads };
   }
   return {
     plugin,
@@ -297,6 +312,7 @@ export function createModuleLoader(importSource: string, sourceDirectory: string
       origins.clear();
       originals.clear();
       stamps.clear();
+      undeclared.clear();
       forgotten.clear();
     },
   };

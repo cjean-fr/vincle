@@ -44,6 +44,9 @@ receiving `{ command, mode }`: `command` is `"serve"` under `ssg dev` and
 | `copy`     | `public/`                    | More directories to copy, as `{ from, to? }`                         |
 | `preserve` | none                         | Top-level files of `out` that another tool owns                      |
 
+The configuration file also accepts `incremental` (default `true`): `ssg generate`
+[reuses the pages whose inputs did not change](/integration/ssg/concepts#incremental-builds).
+
 `dev` holds the options of the development server alone:
 
 | Option      | Description                                                      |
@@ -65,6 +68,7 @@ ssg <dev|generate> [options]
   --config <file>  Use a specific configuration file
   --root <path>    Project directory (default: current directory)
   --mode <name>    Configuration mode (default: development or production)
+  --no-incremental Render every page instead of reusing unchanged ones
   --port <number>  Development server port (default: 4321)
   --host <host>    Development server address (default: 127.0.0.1)
 ```

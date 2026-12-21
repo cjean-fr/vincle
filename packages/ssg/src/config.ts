@@ -3,6 +3,11 @@ import type { SsgOptions } from "./types.js";
 
 /** Shared build options, with development-only Vite overrides. */
 export interface SsgConfig extends SsgOptions {
+  /**
+   * Reuse the pages whose inputs did not change since the last `ssg generate`
+   * (default: true). `ssg generate --no-incremental` renders everything once.
+   */
+  incremental?: boolean;
   dev?: Pick<DevOptions, "vite" | "notFound" | "redirects" | "statuses" | "mimeTypes">;
 }
 /** Environment handed to a config factory: "serve" under `ssg dev`, "generate" under `ssg generate`. */

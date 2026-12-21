@@ -9,11 +9,12 @@ import { Fragment } from "@vincle/core";
  * file pays nothing, and the optional peer dependencies stay optional.
  */
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
 import type { ModuleLoader, SsgMeta, SourceContext } from "./types.js";
 
+import { writeCacheFile } from "./disk-cache.js";
 import { failure } from "./errors.js";
 
 /** Pixel size of one social card. */
@@ -581,13 +582,6 @@ async function cachedImage(
     // Cold cache or unreadable entry: render below.
   }
   const image = await render();
-  try {
-    await mkdir(directory, { recursive: true });
-    const temporary = `${target}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-    await writeFile(temporary, image);
-    await rename(temporary, target);
-  } catch {
-    // Caching is an optimization; the rendered card is still returned.
-  }
+  await writeCacheFile(target, image);
   return image;
 }

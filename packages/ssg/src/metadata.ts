@@ -47,7 +47,7 @@ export function metadata(value: unknown, file: string): SsgMeta {
         hint:
           `Set meta.${field} to true or false, not a quoted string or another value.` +
           (field === "incremental"
-            ? " Use false for dynamic producers that must run on every dev rebuild."
+            ? " Use false for dynamic producers that must run on every build."
             : ""),
         context: { file, field },
       });

@@ -13,7 +13,10 @@ export interface SsgMeta {
   search?: boolean;
   description?: string;
   sitemap?: boolean;
-  /** Opt out of cached dev rendering for dynamic/time-dependent producers. */
+  /**
+   * `false` always renders this page. `true` states that every file it reads is
+   * imported or passed to `watch`, so an unchanged page can be reused.
+   */
   incremental?: boolean;
   /** Invalidate cached HTML when discovery-derived dependencies change. */
   renderKey?: string;
@@ -93,7 +96,7 @@ export interface SsgPage {
 
 export interface PageHandler {
   name: string;
-  /** Dev may reuse outputs until watched files/imports change. */
+  /** Outputs may be reused until watched files/imports change. */
   incremental?: boolean;
   load(context: SourceContext): Awaitable<SsgPage>;
 }
@@ -102,6 +105,17 @@ export interface PageHandler {
 export interface ModuleLoader {
   watchFile?(file: string): void;
   load(file: string, importSource: string, compiled?: string): Promise<Record<string, unknown>>;
+  /** What a loaded file depends on. Without it, `ssg generate` renders every page. */
+  trace?(file: string): ModuleTrace;
+  /** Identifies the compiler settings that change the evaluated modules. */
+  key?: string;
+}
+
+export interface ModuleTrace {
+  /** The file and everything it imports, as absolute paths. */
+  files: ReadonlySet<string>;
+  /** One of these files reads something other than its imports: the network, the disk, the clock. */
+  undeclared: boolean;
 }
 
 export interface DiscoveredPage extends SsgPage {

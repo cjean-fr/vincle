@@ -1,6 +1,7 @@
 import { Scope } from "@vincle/core";
 import { loadViteManifest, setVite } from "@vincle/vite-plugin";
-import { stat, mkdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   build as buildVite,
@@ -99,7 +100,11 @@ async function prepareVite(
   }: { root: string; src: string; out: string; runtime: JsxRuntime; base?: string },
 ) {
   const mode = config.mode ?? "production";
-  const user = withBase(await loadViteConfig(config, root, { command: "build", mode }), base);
+  const files = new Set<string>();
+  const user = withBase(
+    await loadViteConfig(config, root, { command: "build", mode }, files),
+    base,
+  );
   const shared: InlineConfig = mergeConfig(user, {
     configFile: false,
     mode,
@@ -142,7 +147,7 @@ async function prepareVite(
       hint: "Ensure plugins do not disable/relocate build.manifest; .vite/manifest.json must exist in the preparation directory.",
       context: { root, manifest: path.join(out, ".vite/manifest.json") },
     });
-  const sourceModules = await createViteModules(shared, user, runtime.importSource);
+  const sourceModules = await createViteModules(shared, user, runtime.importSource, files);
   return {
     directory: out,
     ...sourceModules,
@@ -163,14 +168,15 @@ export async function viteModules(config: InlineConfig = {}, importSource = "@vi
   const mode = config.mode ?? "production";
   return diagnose(
     async () => {
-      const user = await loadViteConfig(config, root, { command: "build", mode });
+      const files = new Set<string>();
+      const user = await loadViteConfig(config, root, { command: "build", mode }, files);
       const shared: InlineConfig = mergeConfig(user, {
         configFile: false,
         root,
         mode,
         oxc: { jsx: { runtime: "automatic", importSource, development: false } },
       });
-      return createViteModules(shared, user, importSource);
+      return createViteModules(shared, user, importSource, files);
     },
     "Could not prepare Vite page modules",
     {
@@ -181,7 +187,12 @@ export async function viteModules(config: InlineConfig = {}, importSource = "@vi
   );
 }
 
-async function createViteModules(shared: InlineConfig, user: InlineConfig, importSource: string) {
+async function createViteModules(
+  shared: InlineConfig,
+  user: InlineConfig,
+  importSource: string,
+  configFiles: ReadonlySet<string>,
+) {
   const root = shared.root ?? process.cwd();
   const loader = createModuleLoader(importSource, root);
   const ssr = user.ssr ?? {};
@@ -230,6 +241,11 @@ async function createViteModules(shared: InlineConfig, user: InlineConfig, impor
   });
   try {
     loader.environment();
+    // Everything that reaches evaluated modules without being one of their files.
+    const hash = createHash("sha256");
+    hash.update(JSON.stringify([server.config.env, server.config.define]));
+    for (const file of [...configFiles].toSorted()) hash.update(await readFile(file));
+    loader.modules.key = hash.digest("hex");
     return {
       modules: loader.modules,
       async dispose() {

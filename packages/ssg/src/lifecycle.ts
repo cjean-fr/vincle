@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
 
+import type { RenderCache } from "./render-cache.js";
 import type {
   DiscoveredPage,
   JsxRuntime,
@@ -38,10 +39,10 @@ interface RenderOptions {
 }
 
 /** Internal build session: layout probes and imports are shared only by this build. */
-export function createPageRenderer() {
+export function createPageRenderer(cache?: RenderCache) {
   const findLayout = layoutLoader();
   return (page: DiscoveredPage, options: RenderOptions = {}) =>
-    renderPageInternal(page, options, findLayout);
+    renderPageInternal(page, options, findLayout, cache);
 }
 
 /** Shared lifecycle used by build() and consumers with specialized site shells. */
@@ -53,6 +54,7 @@ async function* renderPageInternal(
   page: DiscoveredPage,
   options: RenderOptions,
   findLayout: ReturnType<typeof layoutLoader>,
+  cache?: RenderCache,
 ): AsyncGenerator<RenderedOutput> {
   try {
     const context: PageContext = { ...page.source, meta: page.meta };
@@ -67,6 +69,12 @@ async function* renderPageInternal(
       await runHook(plugin, "metadata", async () => plugin.metadata?.(context));
     metadata(context.meta, context.file);
     options.onContext?.(context);
+    const ticket = await cache?.lookup(page, context);
+    if (ticket?.outputs) {
+      for (const output of ticket.outputs) yield finalizeOutput(output, context);
+      return;
+    }
+    const kept: RenderedOutput[] = [];
     const runtime = options.runtime ?? context.runtime;
     context.runtime = scopedRuntime(context, runtime, findLayout);
     for await (let output of iterateOutputs(await page.render(context))) {
@@ -87,8 +95,10 @@ async function* renderPageInternal(
         rendered =
           (await runHook(plugin, "transform", async () => plugin.transform?.(rendered, context))) ??
           rendered;
+      if (ticket?.store) kept.push({ ...rendered, content: snapshot(rendered.content) });
       yield finalizeOutput(rendered, context);
     }
+    await ticket?.store?.(kept);
   } catch (error) {
     throw contextualError(error, "Page rendering failed", {
       reason: "SOURCE_FAILED",
@@ -96,6 +106,12 @@ async function* renderPageInternal(
       context: { file: page.source.file, phase: "render" },
     });
   }
+}
+
+/** A producer may reuse its buffer for the next output. */
+function snapshot(content: RenderedOutput["content"]): RenderedOutput["content"] {
+  if (content instanceof Uint8Array) return new Uint8Array(content);
+  return content instanceof ArrayBuffer ? content.slice(0) : content;
 }
 
 /** Validate transformed content and resolve metadata and sitemap defaults once. */
