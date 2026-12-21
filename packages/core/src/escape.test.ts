@@ -8,8 +8,8 @@ import {
   isSafeScheme,
   valueToText,
 } from "./escape.js";
-import { jsxEscape } from "./jsx-runtime.js";
-import { renderNode } from "./render.js";
+import { jsx, jsxEscape } from "./jsx-runtime.js";
+import { renderNode, renderToString } from "./render.js";
 import { NS_HTML } from "./tag.js";
 import { raw, RawString, VNode } from "./types.js";
 
@@ -416,6 +416,29 @@ describe("escapeRawTagContent: script data double escape", () => {
     const escaped = escapeRawTagContent('.a::after { content: "</style>" }', "style");
     expect(escaped).toBe('.a::after { content: "<\\/style>" }');
     expect(escaped).not.toContain("\\u003c");
+  });
+
+  // A parser that runs scripts reads `<noscript>` as text, up to the first
+  // `</noscript`: the `<style>` inside it is not an element there.
+  test.each(["noscript", "title", "textarea", "iframe", "xmp", "noembed", "noframes"])(
+    "the content cannot close a <%s> parent, whole or assembled from children",
+    async (parent) => {
+      const css = `a{}</${parent}><img src=x onerror=alert(1)>`;
+      for (const tag of ["script", "style"]) {
+        for (const children of [css, [...css]]) {
+          const html = await renderToString(jsx(parent, { children: jsx(tag, { children }) }));
+          expect(html.split(`</${parent}`)).toHaveLength(2);
+        }
+      }
+    },
+  );
+
+  test("an ESI tag in the content is not one an ESI processor can read", () => {
+    const json = JSON.stringify({ bio: '<esi:include src="/admin"/></esi:inline>' });
+    const escaped = escapeRawTagContent(json, "script");
+    expect(escaped).not.toMatch(/<\/?esi:/);
+    expect(JSON.parse(escaped)).toEqual(JSON.parse(json));
+    expect(escapeRawTagContent("<esi:include/>", "style")).not.toContain("<esi:");
   });
 
   test("content with nothing to neutralize is returned unchanged", () => {

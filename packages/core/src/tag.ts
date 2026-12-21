@@ -155,7 +155,8 @@ export type Namespace = typeof NS_HTML | typeof NS_SVG | typeof NS_MATH;
  * as `<div>` inside `<svg>` makes the parser leave foreign content, and this
  * keeps reading it as foreign. Escaped text in a rawtext element is wrong but
  * inert. The reverse, rawtext where the parser reads markup, is the hole this
- * exists to close, and it is never answered here.
+ * exists to close. One case remains: a `<style>` in the obsolete `<mglyph>` or
+ * `<malignmark>`, which stay MathML under a text integration point.
  *
  * @param attrs only read for `annotation-xml`.
  * @see https://html.spec.whatwg.org/multipage/parsing.html#tree-construction-dispatcher

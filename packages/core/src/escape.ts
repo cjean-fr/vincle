@@ -66,16 +66,27 @@ export function isRawtextTag(tag: string): boolean {
 // `importmap`) as well as JS, and `<` is the one escape both languages read
 // back as `<`: `<\` is valid JS (`\s` → `s`) but a JSON parse error.
 //
+// Both also escape the end tag of every element whose content the parser reads
+// as text (`<noscript>`, `<title>`, `<textarea>`…). Such a parent ends at the
+// first end tag of its own name, wherever it is written: under
+// `<noscript><style>`, a `</noscript` in the CSS ends the parent, not the style.
+//
+// `<esi:` is escaped because an ESI processor reads the whole body and knows
+// nothing of `<script>`. `raw()` stays the way to write an include there.
+//
 // Neither escape is universal: a literal `\` right before the `<` still reaches
 // the sub-language unescaped. A third language with no such escape at all (e.g.
 // Mustache in `<script type="text/template">`) can't go through this path,
 // that content belongs behind `raw()`, caller-owned (see guide/security).
 //
 // @see https://html.spec.whatwg.org/multipage/scripting.html#restrictions-for-contents-of-script-elements
+const TEXT_PARENTS = "noscript|title|textarea|iframe|xmp|noembed|noframes";
 const RAWTEXT_LANG = {
-  script: { pattern: "</?script", escape: "\\u003c" },
-  style: { pattern: "</style", escape: "<\\" },
+  script: { pattern: `</?script|</?esi:|</(?:${TEXT_PARENTS})`, escape: "\\u003c" },
+  style: { pattern: `</?esi:|</(?:style|${TEXT_PARENTS})`, escape: "<\\" },
 } as const;
+/** `</noscript`, `</textarea`, `</noframes`: the longest match of either pattern. */
+const RAWTEXT_MATCH_MAX = 10;
 
 // Per tag: a non-global matcher for the no-match fast path, and a global one to
 // iterate matches once one is found: avoids a lowercased copy of the body just
@@ -84,7 +95,6 @@ interface RawtextRule {
   readonly detect: RegExp;
   readonly scan: RegExp;
   readonly escape: string;
-  readonly maxMatchLength: number;
 }
 
 const RAWTEXT_RULES = new Map<string, RawtextRule>();
@@ -93,8 +103,6 @@ for (const [tag, { pattern, escape }] of Object.entries(RAWTEXT_LANG)) {
     detect: new RegExp(pattern, "i"),
     scan: new RegExp(pattern, "gi"),
     escape,
-    // `script` also matches the one-character-longer `</script` form.
-    maxMatchLength: tag === "script" ? 8 : 7,
   });
 }
 
@@ -209,7 +217,7 @@ export function joinRawTagContent(left: string, right: string, tag: string): str
   const rule = RAWTEXT_RULES.get(tag);
   if (rule === undefined) return left + right;
 
-  const overlap = rule.maxMatchLength - 1;
+  const overlap = RAWTEXT_MATCH_MAX - 1;
   const leftStart = Math.max(0, left.length - overlap);
   const rightEnd = Math.min(right.length, overlap);
   const window = left.slice(leftStart) + right.slice(0, rightEnd);
