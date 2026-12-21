@@ -23,10 +23,15 @@ type Animates = boolean | { readonly from: number; readonly to: number };
 // once per call site and handed to every render, so identity is the cache key.
 const START_TAGS = new WeakMap<object, (Animates | undefined)[]>();
 
-const RE_TAG_NAME = /^[a-z][^\s/>]*/i;
+const RE_TAG_NAME = /^[a-z][^\s"'<>/=]*/i;
 
-/** `attributeName` among the names of a start tag whose quoted values are blanked. */
-const RE_ANIMATION_TARGET = /[\s/]attributename(?:[\s=/]|$)/i;
+/** A value as a transform writes it. */
+const RE_VALUE = /="[^"]*"/g;
+
+/** Names without their values, up to the space before a hole or to the `>` it captures. */
+const RE_NAMES = /^[^"'<=>]*(?:\s$|(>))/;
+
+const RE_ANIMATION_TARGET = /\sattributename[\s/>]/i;
 
 /**
  * Resolve `attr`, the attribute at `values[hole]`, against its element: the same rule
@@ -73,45 +78,29 @@ function animatesAround(templates: ArrayLike<string>, hole: number): Animates {
  *
  * Its `<` is the last one before the hole: a transform escapes `<` in text and in
  * attribute values, and a hole in attribute position is never preceded by one of
- * its own. From there, the text is read to the unquoted `>`, across holes, since
- * a sibling may follow the hole (`<animate values={x} attributeName="href">`).
+ * its own. From there it is read to its `>`, across holes, since a sibling may
+ * follow (`<animate values={x} attributeName="href">`).
  *
- * A start tag this cannot read is judged as the worst it could be: an animation.
+ * A start tag that is not what a transform writes is judged as the worst it could
+ * be, an animation, whatever its name: the `<` found may not be the one that
+ * opens the element.
  */
 function readStartTag(templates: ArrayLike<string>, hole: number): Animates {
   let from = hole;
   let at = -1;
   while (from >= 0 && (at = (templates[from] ?? "").lastIndexOf("<")) === -1) from--;
-  if (from < 0) return true;
-
-  const text = (templates[from] ?? "").slice(at + 1);
+  let text = (templates[from] ?? "").slice(at + 1);
   const tag = RE_TAG_NAME.exec(text)?.[0];
-  if (tag === undefined) return true; // `</`, `<!`: not a start tag
-  return isAnimationTag(tag) && readAnimationTarget(text, templates, from, hole);
-}
+  if (tag === undefined) return true;
 
-/** Look for `attributeName` in a start tag that begins with `text`, in part `from`. */
-function readAnimationTarget(
-  text: string,
-  templates: ArrayLike<string>,
-  from: number,
-  hole: number,
-): Animates {
   let names = "";
-  let quote = "";
   for (let to = from; to < templates.length; text = templates[++to] ?? "") {
-    for (const c of text) {
-      if (quote !== "") {
-        if (c === quote) quote = "";
-      } else if (c === '"' || c === "'") {
-        quote = c;
-        names += " ";
-      } else if (c === ">") {
-        if (to <= hole) return true; // the tag ends before the hole
-        return RE_ANIMATION_TARGET.test(names) || { from, to };
-      } else names += c;
-    }
-    names += " ";
+    const read = RE_NAMES.exec(text.replace(RE_VALUE, " "));
+    if (read === null) return true;
+    names += read[0];
+    if (read[1] === undefined) continue;
+    if (to <= hole) return true; // the tag ends before the hole
+    return isAnimationTag(tag) && (RE_ANIMATION_TARGET.test(names) || { from, to });
   }
   return true;
 }

@@ -612,10 +612,9 @@ export function serializeTemplateAttr(key: string, value: unknown): RawString | 
  * applies, once the template has said whether the element animates an attribute.
  */
 export function serializeInElement(attr: ElementAttr, animates: boolean): string {
+  if (!animates || attr.value === "") return attr.value;
   const meta = attrMeta(attr.name);
-  if (!animates || !ANIMATED_URL_ATTRIBUTES.has(meta.name) || attr.value === "") {
-    return attr.value;
-  }
+  if (!ANIMATED_URL_ATTRIBUTES.has(meta.name)) return attr.value;
   return attrFragment(attr.name, meta, attr.raw, "", URL_LIST);
 }
 

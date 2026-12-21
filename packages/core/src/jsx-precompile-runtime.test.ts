@@ -913,18 +913,38 @@ describe("jsxTemplate judges an animation from its start tag, as jsx does", () =
     });
   }
 
-  test("a hole whose start tag cannot be read is judged as in an animation", async () => {
-    const around = [
+  test("a hole whose start tag cannot be read is judged as in an animation, whatever the tag", async () => {
+    const around = ["animate", "div"].flatMap((tag) => [
       ["", ""],
       ["</p ", ">"],
-      ["<animate> ", "</animate>"],
-      ["<animate ", ""],
-    ];
+      [`<${tag} `, ""],
+      [`<${tag} `, " "],
+      [`<${tag}> `, `</${tag}>`],
+      [`<${tag} title='>'> `, `</${tag}>`],
+      [`<${tag} title="`, `"></${tag}>`],
+      [`<${tag} title='x `, `'></${tag}>`],
+      [`<${tag} title=`, `></${tag}>`],
+      [`<${tag} title = `, `></${tag}>`],
+      [`<${tag} title=x`, `></${tag}>`],
+      [`<${tag} title=x="y"`, `></${tag}>`],
+      [`<${tag} title="x `, `></${tag}>`],
+      [`<${tag} attributeName="href" title="a<b" `, `></${tag}>`],
+      [`<${tag} attributeName="href" title="a<b>c" `, `></${tag}>`],
+      [`<${tag} title='a <b c' `, ` attributeName="href"></${tag}>`],
+      [`<${tag} `, `" title="></${tag}>`],
+      [`<${tag} x= title="a>b" `, `></${tag}>`],
+    ]);
+    const unjudged: string[] = [];
     for (const [before, after] of around) {
-      expect(await outcome(() => jsxTemplate([before!, after!], jsxAttr("to", bad)))).toBe(
-        `${before}to="#blocked"${after}`,
-      );
+      const html = await outcome(() => jsxTemplate([before!, after!], jsxAttr("to", bad)));
+      if (html !== `${before}to="#blocked"${after}`) unjudged.push(html);
     }
+    expect(unjudged).toEqual([]);
+  });
+
+  test("a target glued to the value before it still counts", async () => {
+    const parts = ['<animate title="x"attributeName="href" ', "></animate>"];
+    expect(await outcome(() => jsxTemplate(parts, jsxAttr("to", bad)))).toContain('to="#blocked"');
   });
 
   test("the URL case is the one judged", async () => {
