@@ -55,6 +55,26 @@ test("metadata discovery defers MDX compilation and publishes HTML plus original
     expect(imports).toBe(0);
   }));
 
+test.each(["md", "mdx"])(
+  "JavaScript frontmatter in a .%s page is refused, never run",
+  (extension) =>
+    fixture(async (src) => {
+      const file = path.join(src, `index.${extension}`);
+      await writeFile(
+        file,
+        '---js\n{ title: (globalThis.frontmatterRan = true, "x") }\n---\n# Hi\n',
+      );
+      await expect(discoverPages({ src })).rejects.toThrow(
+        /JavaScript frontmatter is not supported/,
+      );
+      const modules: ModuleLoader = { load: async () => ({}) };
+      await expect(new MdxCache().load(file, modules)).rejects.toThrow(
+        /JavaScript frontmatter is not supported/,
+      );
+      expect(globalThis).not.toHaveProperty("frontmatterRan");
+    }),
+);
+
 test("static Markdown preserves Core URL policy and executable MDX uses the active module loader", () =>
   fixture(async (src) => {
     const file = path.join(src, "article.mdx");

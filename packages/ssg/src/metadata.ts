@@ -1,6 +1,26 @@
+import grayMatter from "gray-matter";
+
 import type { SsgMeta } from "./types.js";
 
 import { failure } from "./errors.js";
+
+/**
+ * Split a source into frontmatter data and content. A `---js` block is refused:
+ * `gray-matter` evaluates it, and a Markdown file is data, not code.
+ */
+export function frontmatter(
+  text: string,
+  file: string,
+): { data: Record<string, unknown>; content: string } {
+  const refuse = (): never => {
+    throw failure(`JavaScript frontmatter is not supported: ${file}`, {
+      reason: "INVALID_METADATA",
+      hint: "Write the frontmatter in YAML, or export meta from an .mdx or .tsx page to compute it.",
+      context: { file },
+    });
+  };
+  return grayMatter(text, { engines: { javascript: refuse } });
+}
 
 export function metadata(value: unknown, file: string): SsgMeta {
   if (value === undefined) return {};

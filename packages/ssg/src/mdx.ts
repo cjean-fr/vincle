@@ -1,6 +1,5 @@
 import { raw as rawHtml } from "@vincle/core";
 import { jsxAttr } from "@vincle/core/jsx-precompile-runtime";
-import grayMatter from "gray-matter";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
@@ -15,7 +14,7 @@ import {
 import type { ModuleLoader, PageContext, PageHandler, SourceContext, SsgMeta } from "./types.js";
 
 import { failure } from "./errors.js";
-import { metadata, moduleMeta } from "./metadata.js";
+import { frontmatter, metadata, moduleMeta } from "./metadata.js";
 import { markdownOutputs, withAdditionalOutputs } from "./results.js";
 
 export type MdxComponent = (props: object) => import("@vincle/core").JSX.Element;
@@ -68,8 +67,8 @@ async function compileMdx<T>(
   importSource: string,
   options: MdxOptions<T>,
 ): Promise<CompiledMdx<T>> {
-  const { data: frontmatter, content } = grayMatter(raw, {});
-  const meta = metadata(frontmatter, file);
+  const { data, content } = frontmatter(raw, file);
+  const meta = metadata(data, file);
   const preparation = options.prepare?.({ file, meta });
   const compileOptions: MdxCompileOptions = {
     ...options.compile,
@@ -191,7 +190,7 @@ export function createMdxHandler<T = undefined>(
     incremental: true,
     async load(source) {
       const text = await readFile(source.file, "utf8");
-      const { data, content } = grayMatter(text, {});
+      const { data, content } = frontmatter(text, source.file);
       let compilation: Promise<CompiledMdx<T>> | undefined;
       let modules = source.modules;
       let importSource = source.runtime.importSource;

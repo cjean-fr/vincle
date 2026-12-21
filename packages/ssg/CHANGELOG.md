@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Security**: refuse JavaScript frontmatter (`---js`) in `.md` and `.mdx` pages with an `INVALID_METADATA` error. The block was evaluated at build time, so a Markdown file could run code. YAML and JSON frontmatter are unchanged.
 - Add a `format` export to `_og-image` modules. Cards stay PNG by default; `{ type: "webp", quality }` writes lossy WebP instead (`og.webp`, `og-<name>.webp`), with `quality` an integer from 1 to 100 (default 90). `meta.image` and the content-addressed cache follow the module's format. Not every link-preview crawler reads WebP, so keep the default PNG when the preview must work everywhere.
 
 ## 0.7.0 — 2026-12-08
