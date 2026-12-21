@@ -1,6 +1,6 @@
 ---
 title: Flow recipes
-description: "Streaming, static generation, adapter choice, and HTTP serving with @vincle/flow: renderToStream, renderToStatic, serve, and the five built-in adapters."
+description: "Streaming, static generation, adapter choice, and HTTP serving with @vincle/flow: renderToStream, prerender, renderToStatic, serve, and the five built-in adapters."
 keywords: [suspense, out-of-order, progressive rendering]
 ---
 
@@ -41,6 +41,54 @@ Streaming is the right choice when time-to-first-byte matters, fragments depend
 on request-time data, or you want a single HTTP connection from shell through
 last fragment. If your content is known at build time, use
 [static generation](#static-generation) instead.
+
+### One shell for every request
+
+When only parts of a page depend on the request, render the rest once.
+`prerender` renders the shell when the server starts, and each response renders
+only the content of its `<Defer>`:
+
+```tsx
+import { Scope } from "@vincle/core";
+import { Defer, prerender } from "@vincle/flow";
+import { NativeAdapter } from "@vincle/flow/adapters";
+
+declare function Catalog(): JSX.Element;
+declare function userOf(req: Request): Promise<string>;
+
+const User = Scope.key<string>("app:user");
+
+const Greeting = () => <p>Hello {Scope.get(User)}</p>;
+
+const Page = () => (
+  <html>
+    <body>
+      <Defer fallback={<p>Hello</p>}>
+        <Greeting />
+      </Defer>
+      <Catalog />
+    </body>
+  </html>
+);
+
+const page = await prerender(() => <Page />, NativeAdapter);
+
+export default {
+  fetch(req: Request) {
+    const body = page.respond(async () => Scope.set(User, await userOf(req)), {
+      signal: req.signal,
+    });
+    return new Response(body, { headers: { "content-type": "text/html; charset=utf-8" } });
+  },
+};
+```
+
+The shell is the same for everyone; what depends on the request goes in a
+`<Defer>` and is read from the `Scope`. A shell that reads such a value fails when
+the server starts, because no request has set it.
+
+It follows that the shell cannot hold a CSP nonce, and that it keeps the data it
+was rendered with: call `prerender` again when that data changes.
 
 ## Adapters
 

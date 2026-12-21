@@ -1,6 +1,6 @@
 ---
 title: Flow API reference
-description: "API reference for @vincle/flow: Suspense, Defer, Slot, Style, Script, the five adapters, createAdapter, renderToStream, renderToStatic, renderFragment, serve, renderToFlowEvents, and utils."
+description: "API reference for @vincle/flow: Suspense, Defer, Slot, Style, Script, the five adapters, createAdapter, renderToStream, prerender, renderToStatic, renderFragment, serve, renderToFlowEvents, and utils."
 ---
 
 # Flow API reference
@@ -204,6 +204,34 @@ function renderToStream(
 streamed progressively: it is rendered in full, `<head>` and all, and only then
 emitted. Only fragments arrive later. It returns the stream only: headers are
 yours to set, or use [`serve()`](#serve).
+
+## prerender
+
+Renders the shell of a page once, and sends it with every response. A response
+only renders the content of the page's `<Defer>`.
+
+```tsx
+import { prerender } from "@vincle/flow";
+
+function prerender(node: () => JSX.Element, adapter: StreamingAdapter): Promise<Prerendered>;
+
+interface Prerendered {
+  respond(
+    setup: () => void | Promise<void>,
+    opts?: ResponseOptions,
+  ): ReadableStream<Uint8Array<ArrayBuffer>>;
+}
+```
+
+`setup` runs for each response, in a `Scope` of its own that starts with the
+values the shell set. The shell leaves without waiting for it; the `<Defer>`
+content does wait. `opts` takes the options of
+[`renderToStream`](#rendertostream), except `idPrefix`.
+
+The content of each `<Defer>` runs again for every response, so it is JSX or a
+function. A promise or an iterator that is already running throws
+`ERR_VINCLE_FLOW_SHARED_CONTENT`. See the
+[recipe](/integration/flow/recipes#one-shell-for-every-request).
 
 ## renderToStatic
 
