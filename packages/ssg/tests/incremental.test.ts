@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { build, buildIncremental } from "../src/build.js";
@@ -21,6 +21,10 @@ async function site(files: Record<string, string>) {
     await writeFile(file, content);
     written = Math.ceil((await stat(file)).ctimeMs);
   };
+  // Without its own manifest, the site depends on the workspace packages, where other tests write.
+  await put("package.json", '{"type":"module"}');
+  await mkdir(path.join(root, "node_modules/@vincle"), { recursive: true });
+  await symlink(path.join(import.meta.dirname, ".."), path.join(root, "node_modules/@vincle/ssg"));
   for (const [name, content] of Object.entries(files)) await put(name, content);
 
   const configuration = async () => {

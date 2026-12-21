@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, mkdir, writeFile, readdir, rm, readFile } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readdir, rm, readFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -11,6 +11,10 @@ const bin = path.resolve(import.meta.dirname, "../bin.js");
 async function fixture() {
   const root = await mkdtemp(path.join(import.meta.dirname, "../.ssg-cli-test-"));
   roots.push(root);
+  // Without its own manifest, the site depends on the workspace packages, where other tests write.
+  await writeFile(path.join(root, "package.json"), '{"type":"module"}');
+  await mkdir(path.join(root, "node_modules/@vincle"), { recursive: true });
+  await symlink(path.join(import.meta.dirname, ".."), path.join(root, "node_modules/@vincle/ssg"));
   await mkdir(path.join(root, "src"));
   await writeFile(
     path.join(root, "src/index.ts"),
