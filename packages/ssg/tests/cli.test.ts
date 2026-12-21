@@ -41,7 +41,7 @@ async function command(args: string[], cwd: string) {
 
 test("compiled CLI builds TypeScript configuration and diagnoses bad commands/configs", async () => {
   const root = await fixture();
-  expect((await command(["--help"], root)).stdout).toContain("ssg <dev|generate>");
+  expect((await command(["--help"], root)).stdout).toContain("ssg <dev|generate|deploy>");
   const result = await command(["generate"], root);
   expect(result.code).toBe(0);
   expect(result.stdout).toMatch(/^1 page generated in \d+(?: ms|\.\d\d s)$/m);
@@ -58,6 +58,22 @@ test("compiled CLI builds TypeScript configuration and diagnoses bad commands/co
   const missing = await command(["generate", "--config", "missing.ts"], root);
   expect(missing.code).toBe(1);
   expect(missing.stderr).toContain("INVALID_CONFIG");
+});
+test("compiled CLI deploys the generated site to the configured target", async () => {
+  const root = await fixture();
+  expect((await command(["deploy"], root)).stderr).toContain("No deployment target");
+  await writeFile(
+    path.join(root, "ssg.config.ts"),
+    'import {directory} from "@vincle/ssg/deploy"; export default {assets:false, deploy: directory({path: "www"})};',
+  );
+  await mkdir(path.join(root, "www"));
+  expect((await command(["deploy"], root)).stderr).toContain("Run ssg generate first");
+  await command(["generate"], root);
+  expect((await command(["deploy", "--dry-run"], root)).stdout).toContain("+ index.html\nDry run");
+  expect(await readdir(path.join(root, "www"))).toEqual([]);
+  expect((await command(["deploy"], root)).stdout).toMatch(/^www: 1 uploaded, 0 removed, 0 unch/m);
+  expect(await readFile(path.join(root, "www/index.html"), "utf8")).toContain("CLI first");
+  expect((await command(["generate", "--force"], root)).stderr).toContain("only to ssg deploy");
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const)
   test(`CLI dev watches sources and removes temporary output on ${signal}`, async () => {

@@ -60,8 +60,8 @@ export default defineConfig({
 
 `defineConfig` is an identity helper with typed `SsgConfig`, `SsgConfigEnv`
 and `SsgConfigFactory` exports. It accepts a plain object, a promise, or a
-sync/async function receiving `{ command, mode }`; command is `serve` for dev
-and `generate` for `ssg generate`. Shared fields use `SsgOptions`;
+sync/async function receiving `{ command, mode }`; command is `serve` for dev,
+`generate` for `ssg generate` and `deploy` for `ssg deploy`. Shared fields use `SsgOptions`;
 `dev` is development-only. Vite asset settings still belong in `vite.config`.
 Projects whose renderers use Bun APIs run the executable with
 `bun run --bun ssg dev` / `bun run --bun ssg generate`; the package CLI also works with Node.
@@ -70,6 +70,10 @@ Projects whose renderers use Bun APIs run the executable with
 source, imports, layouts, `meta` and files passed to `context.watch`. A page that
 reads anything else sets `meta.incremental: false`. `--no-incremental` renders
 everything. See [Incremental builds](https://vincle.cjean.fr/integration/ssg/concepts#incremental-builds).
+
+`ssg deploy` sends the files that differ from the last deployment to the target set
+in `deploy`, imported from `@vincle/ssg/deploy`. See
+[Deployment](https://vincle.cjean.fr/integration/ssg/deployment#sending-only-what-changed).
 
 Dev output lives in the OS temporary directory, outside Vite's watched project.
 Both `DevServer.close()` and `server.vite.close()` perform full SSG cleanup;

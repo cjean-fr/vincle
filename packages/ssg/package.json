@@ -44,6 +44,10 @@
       "types": "./dist/vite.d.ts",
       "default": "./dist/vite.js"
     },
+    "./deploy": {
+      "types": "./dist/deploy.d.ts",
+      "default": "./dist/deploy.js"
+    },
     "./mdx": {
       "types": "./dist/mdx.d.ts",
       "default": "./dist/mdx.js"

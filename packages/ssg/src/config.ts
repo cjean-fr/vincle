@@ -1,3 +1,4 @@
+import type { DeployTarget } from "./deploy/types.js";
 import type { DevOptions } from "./dev.js";
 import type { SsgOptions } from "./types.js";
 
@@ -8,11 +9,13 @@ export interface SsgConfig extends SsgOptions {
    * (default: true). `ssg generate --no-incremental` renders everything once.
    */
   incremental?: boolean;
+  /** Where `ssg deploy` publishes the site; targets come from `@vincle/ssg/deploy`. */
+  deploy?: DeployTarget;
   dev?: Pick<DevOptions, "vite" | "notFound" | "redirects" | "statuses" | "mimeTypes">;
 }
-/** Environment handed to a config factory: "serve" under `ssg dev`, "generate" under `ssg generate`. */
+/** Environment handed to a config factory: "serve" under `ssg dev`, otherwise the command name. */
 export interface SsgConfigEnv {
-  command: "serve" | "generate";
+  command: "serve" | "generate" | "deploy";
   mode: string;
 }
 export type SsgConfigFactory = (env: SsgConfigEnv) => SsgConfig | Promise<SsgConfig>;

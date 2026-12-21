@@ -30,6 +30,64 @@ Publish only the content of `dist/`. Every page is rendered and checked before
 Replacing the files is not atomic, though: let the deployment step copy `dist/`
 to the host rather than pointing a web server at it while a build runs.
 
+## Sending only what changed
+
+`ssg deploy` sends the output directory to a target and transfers only the files
+that differ from the last deployment. Declare the target in `ssg.config.ts`:
+
+```ts title="ssg.config.ts"
+import { defineConfig } from "@vincle/ssg";
+import { directory } from "@vincle/ssg/deploy";
+
+export default defineConfig({
+  site: "https://example.com",
+  deploy: directory({ path: "/var/www/site" }),
+});
+```
+
+```sh
+ssg generate && ssg deploy
+```
+
+`ssg deploy` never builds the site. `--dry-run` lists the differences without
+sending anything, and `--force` sends every file again.
+
+| Target                | Publishes to                           |
+| --------------------- | -------------------------------------- |
+| `directory({ path })` | An existing local or mounted directory |
+
+The target keeps a `.vincle-deploy.json` file: the paths and digests of what was
+deployed. **Only files listed there are ever removed**, so files that another
+tool placed on the target stay. Assets are sent before pages, and obsolete files
+are removed last. An interrupted deployment is completed by the next one. Do not
+run two deployments to the same target at once.
+
+For another storage, `fileTarget` takes functions that read, write and remove
+files, and works out the differences:
+
+```ts title="deploy-target.ts"
+import { fileTarget } from "@vincle/ssg/deploy";
+
+declare const storage: {
+  get(path: string): Promise<Uint8Array | undefined>;
+  put(path: string, content: Uint8Array): Promise<void>;
+  delete(path: string): Promise<void>;
+};
+
+export const target = fileTarget({
+  name: "my storage",
+  read: (path) => storage.get(path),
+  async write(files) {
+    for (const file of files) await storage.put(file.path, await file.read());
+  },
+  async remove(paths) {
+    for (const path of paths) await storage.delete(path);
+  },
+});
+```
+
+Hosts with their own deployment command, described below, do not need `ssg deploy`.
+
 ## A custom 404 page
 
 Generate the error page as a regular route, outside the sitemap. The host

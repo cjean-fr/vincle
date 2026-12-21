@@ -6,6 +6,7 @@ import { loadConfigFromFile, mergeConfig, type ConfigEnv } from "vite";
 import type { SsgConfig, SsgConfigEnv } from "./config.js";
 
 import { buildIncremental, build, buildSummary } from "./build.js";
+import { deploySummary, runDeploy } from "./deploy/run.js";
 import { dev } from "./dev.js";
 import { diagnose, failure } from "./errors.js";
 
@@ -16,12 +17,14 @@ const invalidCommand = (message: string) =>
     context: { phase: "cli" },
   });
 
-const help = `Usage: ssg <dev|generate> [options]
+const help = `Usage: ssg <dev|generate|deploy> [options]
 
   --config <file>  Use a specific SSG configuration
   --root <path>    Project directory (default: current directory)
   --mode <name>    Configuration mode (default: development or production)
   --no-incremental Render every page instead of reusing unchanged ones
+  --dry-run       List what ssg deploy would send, without sending it
+  --force         Send every file, unchanged ones included
   --port <number> Development server port
   --host <host>   Development server address
   --help          Show this help
@@ -41,6 +44,8 @@ function cliArguments(args: string[]) {
       root: { type: "string" },
       mode: { type: "string" },
       incremental: { type: "boolean" },
+      "dry-run": { type: "boolean" },
+      force: { type: "boolean" },
       port: { type: "string" },
       host: { type: "string" },
       help: { type: "boolean", short: "h" },
@@ -53,16 +58,21 @@ function cliArguments(args: string[]) {
   const requested = positionals[0];
   if (
     positionals.length !== 1 ||
-    (requested !== "dev" && requested !== "generate" && requested !== "build")
+    (requested !== "dev" &&
+      requested !== "generate" &&
+      requested !== "deploy" &&
+      requested !== "build")
   )
-    throw invalidCommand("Expected ssg dev or ssg generate. Run ssg --help.");
+    throw invalidCommand("Expected ssg dev, ssg generate or ssg deploy. Run ssg --help.");
   if (requested === "build")
     console.warn('Warning: "ssg build" is deprecated and will be removed. Use "ssg generate".');
-  const command = requested === "dev" ? "dev" : "generate";
-  if (command === "generate" && (values.port !== undefined || values.host !== undefined))
+  const command = requested === "build" ? "generate" : requested;
+  if (command !== "dev" && (values.port !== undefined || values.host !== undefined))
     throw invalidCommand("--port and --host apply only to ssg dev.");
-  if (command === "dev" && values.incremental !== undefined)
+  if (command !== "generate" && values.incremental !== undefined)
     throw invalidCommand("--incremental and --no-incremental apply only to ssg generate.");
+  if (command !== "deploy" && (values["dry-run"] !== undefined || values.force !== undefined))
+    throw invalidCommand("--dry-run and --force apply only to ssg deploy.");
   const port = values.port === undefined ? undefined : Number(values.port);
   if (
     port !== undefined &&
@@ -81,13 +91,24 @@ export async function runCli(args: string[]): Promise<void> {
   const files = new Set<string>();
   const config = await loadSsgConfig(
     root,
-    { command: command === "dev" ? "serve" : "generate", mode },
+    { command: command === "dev" ? "serve" : command, mode },
     values.config,
     files,
   );
-  const { dev: development, incremental = true, ...shared } = config;
+  const { dev: development, incremental = true, deploy, ...shared } = config;
   const projectRoot = values.root ? root : path.resolve(root, shared.root ?? ".");
   process.chdir(projectRoot);
+  if (command === "deploy") {
+    if (!deploy) throw invalidCommand("No deployment target: set deploy in ssg.config.ts.");
+    const started = performance.now();
+    const dryRun = values["dry-run"] === true;
+    const report = await runDeploy(deploy, path.resolve(projectRoot, shared.out ?? "dist"), {
+      dryRun,
+      force: values.force === true,
+    });
+    console.log(deploySummary(deploy.name, report, performance.now() - started, dryRun));
+    return;
+  }
   if (command === "generate") {
     const started = performance.now();
     const options = { ...shared, root: projectRoot };

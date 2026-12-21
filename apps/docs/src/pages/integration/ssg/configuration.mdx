@@ -22,8 +22,8 @@ export default defineConfig({
 ```
 
 `defineConfig` only adds types. It also accepts a function, async or not,
-receiving `{ command, mode }`: `command` is `"serve"` under `ssg dev` and
-`"generate"` under `ssg generate`. The configuration is read at startup; restart
+receiving `{ command, mode }`: `command` is `"serve"` under `ssg dev`,
+`"generate"` under `ssg generate` and `"deploy"` under `ssg deploy`. The configuration is read at startup; restart
 `ssg dev` after changing it.
 
 ## Options
@@ -46,6 +46,7 @@ receiving `{ command, mode }`: `command` is `"serve"` under `ssg dev` and
 
 The configuration file also accepts `incremental` (default `true`): `ssg generate`
 [reuses the pages whose inputs did not change](/integration/ssg/concepts#incremental-builds).
+`deploy` is the target of [`ssg deploy`](/integration/ssg/deployment#sending-only-what-changed).
 
 `dev` holds the options of the development server alone:
 
@@ -63,12 +64,14 @@ These mirror what the host does in production: see
 ## Command line
 
 ```text
-ssg <dev|generate> [options]
+ssg <dev|generate|deploy> [options]
 
   --config <file>  Use a specific configuration file
   --root <path>    Project directory (default: current directory)
   --mode <name>    Configuration mode (default: development or production)
   --no-incremental Render every page instead of reusing unchanged ones
+  --dry-run        List what ssg deploy would send, without sending it
+  --force          Send every file, unchanged ones included
   --port <number>  Development server port (default: 4321)
   --host <host>    Development server address (default: 127.0.0.1)
 ```

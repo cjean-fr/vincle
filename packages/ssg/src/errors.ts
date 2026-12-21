@@ -23,6 +23,7 @@ export type SsgErrorReason =
   | "ASSETS_FAILED"
   | "PREPARATION_FAILED"
   | "PUBLICATION_FAILED"
+  | "DEPLOY_FAILED"
   | "BUILD_FAILED";
 
 export interface SsgErrorDetails {
