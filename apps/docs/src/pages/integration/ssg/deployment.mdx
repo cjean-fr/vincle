@@ -57,8 +57,9 @@ sending anything, and `--force` sends every file again.
 | `directory({ path })`    | An existing local or mounted directory                |
 | `s3({ bucket, region })` | An S3 bucket, or a compatible service with `endpoint` |
 | `sftp({ host, path })`   | A directory of a server, over SSH                     |
+| `netlify({ siteId })`    | A Netlify site, through its API                       |
 
-The target keeps a `.vincle-deploy.json` file: the paths and digests of what was
+Except on Netlify, the target keeps a `.vincle-deploy.json` file: the paths and digests of what was
 deployed. **Only files listed there are ever removed**, so files that another
 tool placed on the target stay. Assets are sent before pages, and obsolete files
 are removed last. An interrupted deployment is completed by the next one. Do not
@@ -107,6 +108,25 @@ are optional. The command never prompts: the key must be usable without a
 passphrase or held by the agent, and the host already known. The directory must
 exist, on a server running OpenSSH. Each file is uploaded under a temporary name,
 then renamed.
+
+### The Netlify API
+
+```ts title="ssg.config.ts"
+import { defineConfig } from "@vincle/ssg";
+import { netlify } from "@vincle/ssg/deploy";
+
+export default defineConfig({
+  deploy: netlify({ siteId: "00000000-0000-0000-0000-000000000000" }),
+});
+```
+
+The token comes from `NETLIFY_AUTH_TOKEN`. Netlify asks only for the contents it
+does not have, then publishes the whole site at once: a failed deployment leaves
+the published site as it was. A deployment replaces the entire site, files from
+other tools included, and `--force` has no effect.
+
+Only static files are sent. A site with functions, edge functions or settings in
+`netlify.toml` needs Netlify's own command or its Git integration, described below.
 
 ### Another storage
 
