@@ -42,6 +42,16 @@ interface RegexEntry {
 
 const AUDITED: RegexEntry[] = [
   {
+    file: "src/adapters/native-shell.ts",
+    name: "TEMPLATE_TAG",
+    pattern: "<template",
+    flags: "i",
+    purpose: "Skip the scan of a shell that holds no template (prepareNativeTemplates).",
+    whySafe: "A fixed literal: nothing repeats, so there is nothing to backtrack into.",
+    matches: ["<template>", '<p><TEMPLATE src="/a">'],
+    rejects: ["<temp", "template"],
+  },
+  {
     file: "src/utils.ts",
     name: "REGEX_FRAGMENT_ID",
     pattern: "^[a-zA-Z][a-zA-Z0-9_-]*$",

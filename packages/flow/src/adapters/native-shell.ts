@@ -1,5 +1,9 @@
+const TEMPLATE_TAG = /<template/i;
+
 /** Keep partially implemented native patching from consuming templates owned by the polyfill. */
 export function prepareNativeTemplates(html: string): { html: string; active: boolean } {
+  // Only a template start tag can change the answer; most shells hold none.
+  if (!TEMPLATE_TAG.test(html)) return { html, active: false };
   const lower = html.toLowerCase();
   let from = 0;
   let inertDepth = 0;

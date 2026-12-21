@@ -14,7 +14,11 @@ describe("native template preparation", () => {
   });
 
   it("detects src-only and empty-for includes and stays idempotent", () => {
-    for (const html of ['<template src="/nav.html"></template>', '<template for=""></template>']) {
+    for (const html of [
+      '<template src="/nav.html"></template>',
+      '<template for=""></template>',
+      '<TEMPLATE for="nav"></TEMPLATE>',
+    ]) {
       const prepared = prepareNativeTemplates(html);
       expect(prepared.active).toBe(true);
       expect(prepareNativeTemplates(prepared.html)).toEqual(prepared);
