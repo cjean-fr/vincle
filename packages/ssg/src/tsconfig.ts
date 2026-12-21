@@ -22,8 +22,12 @@ export async function compilerOptionsReader(
   )) as Rolldown;
   if (!TsconfigCache || !resolveTsconfig) return undefined;
   const cache = new TsconfigCache(tsconfig);
+  const files = new Map<string, string | undefined>();
   return (file) => {
+    if (files.has(file)) return files.get(file);
     const resolved = resolveTsconfig(file, cache);
-    return resolved ? JSON.stringify(resolved.tsconfig.compilerOptions) : undefined;
+    const options = resolved ? JSON.stringify(resolved.tsconfig.compilerOptions) : undefined;
+    files.set(file, options);
+    return options;
   };
 }
