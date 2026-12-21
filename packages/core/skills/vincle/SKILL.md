@@ -258,7 +258,7 @@ https://vincle.cjean.fr/llms.txt
 - **Add images**: https://vincle.cjean.fr/integration/ssg/images.md
 - **Deploy** (hosts, headers):
   https://vincle.cjean.fr/integration/ssg/deployment.md; to a server or a bucket
-  with `ssg deploy`: https://vincle.cjean.fr/integration/ssg/deploy-command.md
+  with `ssg deploy`: https://vincle.cjean.fr/integration/ssg/self-hosting.md
 
 Finish each task with the real build (`ssg generate`) and the type check, and
 report what was created and what could not be verified.

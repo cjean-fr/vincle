@@ -27,8 +27,8 @@
     "title": "Deployment",
     "order": 6
   },
-  "deploy-command": {
-    "title": "ssg deploy",
+  "self-hosting": {
+    "title": "Self-hosting",
     "order": 6.5
   },
   "concepts": {

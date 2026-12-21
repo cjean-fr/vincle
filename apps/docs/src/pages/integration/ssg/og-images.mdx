@@ -40,8 +40,16 @@ export default function Card({ title, meta }: OgImageContext) {
 }
 ```
 
-```bash
-bun add @takumi-rs/core @takumi-rs/helpers   # or: npm install @takumi-rs/core @takumi-rs/helpers
+```bash tab="npm" sync="pkg-manager"
+npm install @takumi-rs/core @takumi-rs/helpers
+```
+
+```bash tab="pnpm" sync="pkg-manager"
+pnpm add @takumi-rs/core @takumi-rs/helpers
+```
+
+```bash tab="bun" sync="pkg-manager"
+bun add @takumi-rs/core @takumi-rs/helpers
 ```
 
 The two rendering dependencies are optional peers (Takumi, a native renderer): add them when you adopt the

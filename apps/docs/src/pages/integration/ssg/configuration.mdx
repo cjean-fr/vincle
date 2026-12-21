@@ -46,7 +46,7 @@ receiving `{ command, mode }`: `command` is `"serve"` under `ssg dev`,
 
 The configuration file also accepts `incremental` (default `true`): `ssg generate`
 [reuses the pages whose inputs did not change](/integration/ssg/concepts#incremental-builds).
-`deploy` is the target of [`ssg deploy`](/integration/ssg/deploy-command).
+`deploy` is the target of [`ssg deploy`](/integration/ssg/self-hosting).
 
 `dev` holds the options of the development server alone:
 
@@ -59,7 +59,8 @@ The configuration file also accepts `incremental` (default `true`): `ssg generat
 | `vite`      | Vite settings for the server only                                |
 
 These mirror what the host does in production: see
-[Deployment](/integration/ssg/deployment) for the same settings on the host side.
+[Deployment](/integration/ssg/deployment) and
+[Self-hosting](/integration/ssg/self-hosting) for the same settings on the host side.
 
 ## Command line
 

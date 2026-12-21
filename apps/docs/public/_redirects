@@ -45,4 +45,6 @@
 /guide/static-site.html /guide/getting-started/first-site.html 301
 /guide/static-site.md /guide/getting-started/first-site.md 301
 /guide/static-site /guide/getting-started/first-site 301
+/integration/ssg/deploy-command /integration/ssg/self-hosting 301
+/integration/ssg/deploy-command.md /integration/ssg/self-hosting.md 301
 /* /404.html 404

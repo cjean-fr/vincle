@@ -193,7 +193,7 @@ describe("SSG build", () => {
     expect(intro?.trail).toEqual(["Guide"]);
     const home = data.find((d: { url: string }) => d.url === "/");
     expect(home).not.toHaveProperty("trail");
-    expect(deployment?.headings).toContainEqual({ id: "content-types", text: "Content types" });
+    expect(deployment?.headings).toContainEqual({ id: "caching", text: "Caching" });
   });
 
   it("Installation promotes the Vincle skill in a callout, not a tab", async () => {

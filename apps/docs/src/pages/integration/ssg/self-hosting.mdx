@@ -1,0 +1,147 @@
+---
+title: SSG self-hosting
+description: "Publish a Vincle SSG build to your own server or an S3 bucket with ssg deploy, and serve it with Caddy, nginx or Apache."
+---
+
+# Self-hosting
+
+`ssg deploy` sends `dist/` to your server or bucket and transfers only the files
+that differ from the last deployment. Declare the target in `ssg.config.ts`:
+
+```ts title="ssg.config.ts"
+import { defineConfig } from "@vincle/ssg";
+import { sftp } from "@vincle/ssg/deploy";
+
+export default defineConfig({
+  site: "https://example.com",
+  deploy: sftp({ host: "example.com", user: "deploy", path: "/var/www/site" }),
+});
+```
+
+```sh
+ssg generate && ssg deploy
+```
+
+`--dry-run` lists the differences without sending anything, and `--force` sends
+every file again.
+
+The target keeps a `.vincle-deploy.json` file, the record of what was deployed.
+**Only files listed there are ever removed**: files that another tool placed on
+the target stay. An interrupted deployment is completed by the next one. Do not
+run two deployments to the same target at once.
+
+## A server over SSH
+
+`sftp` runs the OpenSSH command, so your keys, agent, known hosts and
+`~/.ssh/config` apply; `host` can be one of its aliases. `port` and `identityFile`
+are optional. The command never prompts: the key must be usable without a
+passphrase or held by the agent, and the host already known. The directory must
+exist.
+
+When the directory is local or mounted, use `directory({ path: "/var/www/site" })`.
+
+## S3 and compatible services
+
+```ts title="ssg.config.ts"
+import { defineConfig } from "@vincle/ssg";
+import { s3 } from "@vincle/ssg/deploy";
+
+export default defineConfig({
+  deploy: s3({
+    bucket: "my-site",
+    region: "eu-west-3",
+    cacheControl: (path) =>
+      path.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache",
+  }),
+});
+```
+
+Credentials come from `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and, when they
+are temporary, `AWS_SESSION_TOKEN`. They need `s3:GetObject`, `s3:PutObject`,
+`s3:DeleteObject` and `s3:ListBucket`. Set `endpoint` for another service, such as
+`https://<account>.r2.cloudflarestorage.com` with `region: "auto"` for Cloudflare
+R2, and `prefix` to publish under a directory of the bucket. `mimeTypes` adds or
+replaces content types by extension. Changing a header sends the affected files again.
+
+The bucket must resolve `/about` to `about/index.html`: configure its website
+hosting or the CDN in front of it.
+
+## Another storage
+
+`fileTarget` takes functions that read, write and remove files, and works out
+the differences:
+
+```ts title="deploy-target.ts"
+import { fileTarget } from "@vincle/ssg/deploy";
+
+declare const storage: {
+  get(path: string): Promise<Uint8Array | undefined>;
+  put(path: string, content: Uint8Array): Promise<void>;
+  delete(path: string): Promise<void>;
+};
+
+export const target = fileTarget({
+  name: "my storage",
+  read: (path) => storage.get(path),
+  async write(files) {
+    for (const file of files) await storage.put(file.path, await file.read());
+  },
+  async remove(paths) {
+    for (const path of paths) await storage.delete(path);
+  },
+});
+```
+
+## Server configuration
+
+Each configuration resolves `/about` to `about/index.html`, returns the
+[404 page](/integration/ssg/deployment#a-custom-404-page) and declares the type of
+Markdown files, which nginx and Caddy otherwise send as a download.
+
+### Caddy
+
+```caddyfile
+example.com {
+    root * /var/www/site
+    encode zstd gzip
+
+    @markdown path *.md
+    header @markdown Content-Type "text/markdown; charset=utf-8"
+
+    file_server
+
+    handle_errors {
+        rewrite * /404.html
+        file_server
+    }
+}
+```
+
+### nginx
+
+```nginx
+server {
+    server_name example.com;
+    root /var/www/site;
+
+    types {
+        text/markdown md;
+    }
+    include mime.types;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    error_page 404 /404.html;
+}
+```
+
+### Apache
+
+```apache
+# .htaccess at the document root, e.g. public/.htaccess
+DirectoryIndex index.html
+ErrorDocument 404 /404.html
+AddType "text/markdown; charset=utf-8" .md
+```
