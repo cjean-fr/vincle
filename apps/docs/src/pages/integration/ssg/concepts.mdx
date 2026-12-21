@@ -140,9 +140,12 @@ export default async function Team({ watch }: PageContext) {
 }
 ```
 
-Dynamic routes, and pages touched by a plugin or handler that does not declare
-`incremental: true`, are always rendered. In CI, restore
-`node_modules/.cache` between runs. `ssg generate --no-incremental` renders
+Dynamic routes, and formats whose handler does not declare `incremental: true`,
+are always rendered. Every page is rendered when a
+[plugin with a page hook](/integration/ssg/configuration#plugins) does not declare
+it, or when the project has no lockfile.
+
+In CI, restore `node_modules/.cache` between runs. `ssg generate --no-incremental` renders
 everything once, `incremental: false` in `ssg.config.ts` always does, and
 `build()` called from a script is always a full build.
 

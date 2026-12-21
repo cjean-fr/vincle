@@ -129,7 +129,7 @@ file works the same way for files that are not pages.
 - A dynamic route needs a `.tsx`, `.jsx`, `.ts` or `.js` page. Markdown cannot be one.
 - Two entries, or a dynamic page and a static one, that build the same file fail the build.
 - Only whole `[name]` parameters are supported. A catch-all such as `[...path]` is not.
-- `paths` runs again at every rebuild of `ssg dev`, and these pages are rendered again each time.
+- `paths` runs again at every build and every rebuild of `ssg dev`, and these pages are rendered again each time.
 
 ## Metadata
 

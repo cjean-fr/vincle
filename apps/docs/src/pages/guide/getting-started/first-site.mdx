@@ -74,7 +74,7 @@ is read during the build: the published page holds the result, not the query.
 ```tsx title="src/pages/products.tsx"
 declare function listProducts(): Promise<{ name: string; price: number }[]>;
 
-export const meta = { title: "Products" };
+export const meta = { title: "Products", incremental: false };
 
 export default async function Products() {
   const products = await listProducts();
@@ -92,7 +92,9 @@ export default async function Products() {
 
 `src/pages/products.tsx` becomes `/products`. Data that changes between two
 builds shows up at the next build: rebuild when the data changes, or keep the
-page on a server.
+page on a server. `incremental: false` renders the page at every build; without
+it, the build [reuses the pages](/integration/ssg/concepts#incremental-builds)
+whose files did not change, and cannot tell that the products did.
 
 ## Write content in Markdown
 
@@ -116,7 +118,8 @@ import it.
 
 `npm run dev` serves the site on `http://127.0.0.1:4321` and reloads the page
 on every change. `npm run generate` writes `dist/`: copy that directory to any
-static host. Until the build succeeds, `dist/` keeps the previous version.
+static host, or let [`ssg deploy`](/integration/ssg/deployment#sending-only-what-changed)
+send the files that changed. Until the build succeeds, `dist/` keeps the previous version.
 
 ## When a page cannot be static
 
@@ -131,4 +134,4 @@ same components.
 - [Concepts](/integration/ssg/concepts): producers, plugins, publication
 - [Pages & layouts](/integration/ssg/pages): formats, metadata, client assets
 - [Build a blog](/integration/ssg/blog): listings, tags and a feed
-- [Deployment](/integration/ssg/deployment): server configuration per host
+- [Deployment](/integration/ssg/deployment): `ssg deploy` and server configuration per host

@@ -103,13 +103,15 @@ are skipped as well. Markdown and MDX pages also publish their source as a
 Every page is rendered and checked before `dist/` changes. A failed build
 leaves the previous site in place and reports an `SsgError` naming the file,
 the cause and the fix. A successful build removes the files no page produces
-anymore. Setting `site` in the [configuration](/integration/ssg/configuration)
+anymore. `ssg generate` renders only the pages whose
+[inputs changed](/integration/ssg/concepts#incremental-builds), with the same
+result as a full build. Setting `site` in the [configuration](/integration/ssg/configuration)
 adds a `sitemap.xml`.
 
 ## Next
 
-- [Concepts](/integration/ssg/concepts): producers, plugins, publication
+- [Concepts](/integration/ssg/concepts): producers, plugins, incremental builds
 - [Pages & layouts](/integration/ssg/pages): formats, metadata, layouts, client assets
 - [Configuration](/integration/ssg/configuration): `ssg.config.ts`, CLI options, plugins
 - [Images](/integration/ssg/images): generated variants, `<Picture>`, converters
-- [Deployment](/integration/ssg/deployment): hosts, error page, content types, caching
+- [Deployment](/integration/ssg/deployment): `ssg deploy`, hosts, error page, content types, caching

@@ -246,7 +246,9 @@ https://vincle.cjean.fr/llms.txt
 
 - **Create a static site** (pages, layouts, MDX, build):
   https://vincle.cjean.fr/integration/ssg/overview.md and
-  https://vincle.cjean.fr/integration/ssg/pages.md
+  https://vincle.cjean.fr/integration/ssg/pages.md. `ssg generate` reuses
+  unchanged pages: a page that gets data through an installed package, such as
+  a CMS or database client, needs `meta.incremental: false`.
 - **Create a blog** (posts, index, tag pages, RSS feed):
   https://vincle.cjean.fr/integration/ssg/blog.md. Facts that decide the
   result: routes are relative to the `src` option of `discoverPages`; dates
@@ -254,7 +256,8 @@ https://vincle.cjean.fr/llms.txt
   is left out of the sitemap with `sitemap: false`.
 - **Configure the build**: https://vincle.cjean.fr/integration/ssg/configuration.md
 - **Add images**: https://vincle.cjean.fr/integration/ssg/images.md
-- **Deploy**: https://vincle.cjean.fr/integration/ssg/deployment.md
+- **Deploy** (`ssg deploy`, hosts, headers):
+  https://vincle.cjean.fr/integration/ssg/deployment.md
 
 Finish each task with the real build (`ssg generate`) and the type check, and
 report what was created and what could not be verified.

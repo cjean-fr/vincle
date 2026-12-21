@@ -148,6 +148,7 @@ export default defineConfig({
   plugins: [
     {
       name: "default-title",
+      incremental: true,
       metadata(context) {
         context.meta.title ??= context.route;
       },
@@ -155,6 +156,12 @@ export default defineConfig({
   ],
 });
 ```
+
+`incremental: true` states that the `metadata`, `render` and `transform` hooks
+depend only on the page, the configuration and the files they pass to
+`context.watch`. Without it, a plugin with one of these hooks makes every build
+[render every page](/integration/ssg/concepts#incremental-builds). `publish` always
+runs and needs no declaration.
 
 A hook that throws stops the build before `dist/` changes, and the error names
 the plugin and the hook.
