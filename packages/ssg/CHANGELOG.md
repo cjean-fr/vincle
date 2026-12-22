@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 — 2026-12-22
 
 - **Security**: refuse JavaScript frontmatter (`---js`) in `.md` and `.mdx` pages with an `INVALID_METADATA` error. The block was evaluated at build time, so a Markdown file could run code. YAML and JSON frontmatter are unchanged.
 - **Breaking**: `ssg generate` reuses the pages whose inputs did not change since the last run, from `node_modules/.cache/vincle-ssg`. Inputs are the source, its imports and layouts, `meta`, files passed to `context.watch`, the `tsconfig` options that compile them, `imports` in `package.json`, the configuration, the lockfile and the client assets. A page or project module that uses `fetch`, `node:fs`, `process.env`, the current date, `import.meta.glob` or `discoverPages` is always rendered, unless it sets `meta.incremental: true`. **Action needed** when a page gets changing data through an installed package, such as a CMS client: set `meta.incremental: false` on it. `ssg generate --no-incremental` and `incremental: false` in the configuration render everything; `build()` always does. A custom `ModuleLoader` takes part by implementing the new optional `trace`.

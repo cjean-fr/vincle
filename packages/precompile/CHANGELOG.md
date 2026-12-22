@@ -1,6 +1,6 @@
 # @vincle/precompile
 
-## Unreleased
+## 0.11.0 — 2026-12-22
 
 - Compile eligible JSX to hoisted plans with hole kinds known at build time: descriptor plans, fused `.map` children, module-level components with destructured props, trusted HTML, animation URL lists and spread plans. Literal text and attribute expressions, conditional literal branches, class arrays, static style objects and hole-less local components are folded at build time. Unproven usages keep `jsx()`.
 - Emit one positional function per eligible call site: holes are parameters, attribute metadata is hoisted and each hole's serialization is written out, so a render allocates no values array and pays no kind dispatch. Plans with a spread or more than sixteen holes keep the descriptor. Detection is additive: a runtime without the plan helpers keeps the earlier emission.

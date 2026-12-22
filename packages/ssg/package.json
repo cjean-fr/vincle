@@ -1,6 +1,6 @@
 {
   "name": "@vincle/ssg",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "File-based static generation with extensible content handlers and multiple outputs",
   "keywords": [
     "generator",
@@ -27,7 +27,8 @@
     "dist",
     "fonts",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "type": "module",
   "sideEffects": false,

@@ -1,6 +1,6 @@
 # @vincle/eslint-plugin
 
-## Unreleased
+## 0.11.0 — 2026-12-22
 
 ### Added
 
