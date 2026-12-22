@@ -186,6 +186,20 @@ describe("renderToStatic", () => {
     expect(files["/esi/content.html"]).toContain("<span>real</span>");
   });
 
+  it("prefixes the generated ids with idPrefix, in the page and in the files", async () => {
+    const urls: string[] = [];
+    const page = await renderToStatic(
+      async (ctx) => {
+        const html = await ctx.renderPage(() => <Defer>{async () => <span>real</span>}</Defer>);
+        await ctx.emitFragments((_id, url) => void urls.push(url));
+        return html;
+      },
+      { adapter: EsiAdapter, idPrefix: "news-" },
+    );
+    expect(urls).toEqual(["/fragments/news-1.html"]);
+    expect(page).toContain('src="/fragments/news-1.html"');
+  });
+
   describe("SSG stress: concurrency (regression: initFlowAssets race)", () => {
     const PAGE_COUNT = 50;
 

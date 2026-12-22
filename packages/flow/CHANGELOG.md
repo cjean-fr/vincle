@@ -19,6 +19,9 @@
 
 ### Fixed
 
+- `serve()` sends every `Set-Cookie` header, the caller's and the negotiator's. It kept only the last one.
+- `renderToFlowEvents()` rejects an adapter that does not stream, such as `EsiAdapter`, with `ERR_VINCLE_FLOW_NO_STREAMING`, like the other streaming entry points.
+- `renderToStatic()` applies `idPrefix` to the ids it generates.
 - `NativeAdapter` finds the `<template>` of a page that holds an `İ`, a lone `<` in its text or an empty `<!-->` comment before it. The page went out without the polyfill, or with a template it could not read, and the content never loaded in a browser without native support.
 - Export `AssetState`, `FragmentEntry` and `FragmentStore` from `@vincle/flow/context` so libraries can emit declarations for inferred wrappers around `FlowContext` without explicit annotations.
 - Release all of a failed fragment's asset reservations so another fragment can emit its `<Style>` or `<Script>`, including when the other fragment was already waiting for the same name.

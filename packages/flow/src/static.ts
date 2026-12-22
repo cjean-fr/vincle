@@ -146,5 +146,6 @@ export async function renderToStatic<T>(
     adapter,
     mode: "static",
     generatePath,
+    ...(options?.idPrefix === undefined ? {} : { idPrefix: options.idPrefix }),
   });
 }

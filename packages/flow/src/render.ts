@@ -192,11 +192,15 @@ export async function runSequence(
 }
 
 /**
- * Validate the streaming entry's inputs before a single byte is rendered:
- * the adapter must be complete, the options must be well-formed. Both public
- * streaming entry points call this, so a misconfiguration fails at setup.
+ * Validate a streaming entry's inputs before a single byte is rendered: the
+ * options must be well-formed, the adapter must be complete and must stream.
+ * Every public streaming entry point calls this, so a misconfiguration fails at setup.
  */
-function assertStreamInput(source: string, adapter: Adapter, opts: FlowOptions | undefined): void {
+export function assertWireInput(
+  source: string,
+  adapter: Adapter,
+  opts: FlowOptions | undefined,
+): void {
   assertFlowOptions(opts, source);
   if (adapter === undefined) {
     throw vincleError(
@@ -206,15 +210,6 @@ function assertStreamInput(source: string, adapter: Adapter, opts: FlowOptions |
     );
   }
   assertAdapter(adapter, source);
-}
-
-/** The same checks for an entry point that writes the wire: the adapter must also stream. */
-export function assertWireInput(
-  source: string,
-  adapter: Adapter,
-  opts: FlowOptions | undefined,
-): void {
-  assertStreamInput(source, adapter, opts);
   if (adapter.capabilities.streaming !== true) {
     throw vincleError(
       `[vincle/flow] ${source}(): this adapter does not stream: capabilities.streaming is false, ` +
@@ -233,7 +228,7 @@ export function renderToFlowEvents(
   adapter: StreamingAdapter,
   opts: FlowOptions & { mode?: RenderMode } = {},
 ): ReadableStream<FlowEvent> {
-  assertStreamInput("renderToFlowEvents", adapter, opts);
+  assertWireInput("renderToFlowEvents", adapter, opts);
   return createStream((emit, signal) => runSequence(emit, signal, node, adapter, opts), {
     signal: opts.signal,
   });

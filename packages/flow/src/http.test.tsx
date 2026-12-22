@@ -161,6 +161,17 @@ describe("HTTP negotiation (decoupled from the adapter)", () => {
     expect(vary).toContain("HX-Target");
   });
 
+  it("serve sends every Set-Cookie, the caller's and the negotiator's", async () => {
+    const headers = new Headers();
+    headers.append("Set-Cookie", "a=1");
+    headers.append("Set-Cookie", "b=2");
+    const res = await serve(new Request("http://localhost"), () => <p>hi</p>, NativeAdapter, {
+      headers,
+      negotiate: () => ({ headers: { "Set-Cookie": "c=3" } }),
+    });
+    expect(res.headers.getSetCookie()).toEqual(["a=1", "b=2", "c=3"]);
+  });
+
   it("serve passes negotiation hints to the page", async () => {
     const res = await serve(
       new Request("http://localhost", { headers: { "HX-Target": "content" } }),

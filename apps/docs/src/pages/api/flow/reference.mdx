@@ -258,6 +258,8 @@ function renderToStatic<T>(fn: (ctx: StaticContext) => T, options: StaticOptions
 | `renderPage`    | `(node: () => JSX.Element) => Promise<string>`                                              | Renders a page returning the full HTML string            |
 | `emitFragments` | `(emit: (id: string, url: string, html: string) => void \| Promise<void>) => Promise<void>` | Materializes deferred fragments, passes each to callback |
 
+`StaticOptions` also takes the [`FlowOptions`](#rendertostream).
+
 Called without options, the handler receives a `PureStaticContext`: it has no
 `emitFragments`, so the type system prevents calling it. Each placeholder's
 `src` defaults to `generatePath(id)`, so the browser finds each fragment.

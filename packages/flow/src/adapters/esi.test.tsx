@@ -2,7 +2,7 @@ import { renderToString } from "@vincle/core";
 import { describe, it, expect } from "bun:test";
 
 import { EsiAdapter } from "../adapters/index.js";
-import { renderToStream } from "../render.js";
+import { renderToFlowEvents, renderToStream } from "../render.js";
 
 describe("EsiAdapter", () => {
   it("declares no streaming and replace-only merges", () => {
@@ -34,11 +34,13 @@ describe("EsiAdapter", () => {
     expect(html).not.toContain('name="x" onload=');
   });
 
-  it("renderToStream refuses a non-streaming adapter: at compile time and at runtime", () => {
+  it("a stream refuses a non-streaming adapter: at compile time and at runtime", () => {
     // @ts-expect-error: EsiAdapter's `capabilities.streaming: false` is not
     // assignable to StreamingAdapter's `capabilities.streaming: true`. If
     // this stops erroring, the compile-time half of the guard regressed
     // silently; the throw below only ever verified the runtime half.
     expect(() => renderToStream(() => <div />, EsiAdapter)).toThrow(/capabilities\.streaming/);
+    // @ts-expect-error: same
+    expect(() => renderToFlowEvents(() => <div />, EsiAdapter)).toThrow(/capabilities\.streaming/);
   });
 });

@@ -6,31 +6,9 @@ import { renderToByteStream } from "./render.js";
 
 export type { Negotiate, Negotiation } from "./types.js";
 
-// `Vary` is a comma-separated list, so later sources must union their tokens
-// into it rather than overwrite: otherwise a negotiator's `Vary: HX-Target`
-// would silently drop a caller's `Vary: Cookie`, corrupting shared-cache keys.
-function appendVary(headers: Headers, value: string): void {
-  const seen = new Set<string>();
-  const tokens: string[] = [];
-  const add = (list: string | null) => {
-    if (!list) return;
-    for (const raw of list.split(",")) {
-      const tok = raw.trim();
-      const key = tok.toLowerCase();
-      if (tok && !seen.has(key)) {
-        seen.add(key);
-        tokens.push(tok);
-      }
-    }
-  };
-  add(headers.get("vary"));
-  add(value);
-  headers.set("vary", tokens.join(", "));
-}
-
 /**
  * Later sources win, so a negotiator can correct what the caller asked for,
- * except `Vary`, which unions rather than overwrites.
+ * except `Vary` and `Set-Cookie`, whose values add up.
  */
 function mergeHeaders(
   defaults?: HeadersInit,
@@ -40,7 +18,7 @@ function mergeHeaders(
   const headers = new Headers(defaults);
   for (const source of [fromOptions, fromNegotiation]) {
     for (const [k, v] of new Headers(source ?? {})) {
-      if (k === "vary") appendVary(headers, v);
+      if (k === "vary" || k === "set-cookie") headers.append(k, v);
       else headers.set(k, v);
     }
   }
