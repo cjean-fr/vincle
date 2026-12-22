@@ -1,5 +1,9 @@
 # create-vincle
 
+## 0.10.3 — 2026-12-22
+
+- Generate Bun and Node projects with `@vincle/core` `^0.11.1`, and pin Deno projects to `npm:@vincle/core@0.11.1`.
+
 ## 0.10.2 — 2026-12-08
 
 ### Changed
