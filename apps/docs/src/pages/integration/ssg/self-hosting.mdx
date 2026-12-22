@@ -5,8 +5,8 @@ description: "Publish a Vincle SSG build to your own server or an S3 bucket with
 
 # Self-hosting
 
-`ssg deploy` sends `dist/` to your server or bucket and transfers only the files
-that differ from the last deployment. Declare the target in `ssg.config.ts`:
+`ssg deploy` sends `dist/` to your server or bucket. Declare the target in
+`ssg.config.ts`:
 
 ```ts title="ssg.config.ts"
 import { defineConfig } from "@vincle/ssg";
@@ -22,13 +22,67 @@ export default defineConfig({
 ssg generate && ssg deploy
 ```
 
-`--dry-run` lists the differences without sending anything, and `--force` sends
-every file again.
+`--dry-run` lists what would be sent or removed, without writing anything, and
+`--force` sends every file again even when you use incremental deployment.
+Without `incrementalState`, every file is sent and obsolete files stay on the
+server. No deployment record is written.
 
-The target keeps a `.vincle-deploy.json` file, the record of what was deployed.
-**Only files listed there are ever removed**: files that another tool placed on
-the target stay. An interrupted deployment is completed by the next one. Do not
-run two deployments to the same target at once.
+## Incremental deployment
+
+Set `incrementalState` to keep a private record of what was deployed, separate
+from the published site. Only files listed in that record can be removed. If a
+deployment is interrupted, the next one checks which files still need to be sent
+or removed. Use one record per target and run only one deployment to a target at
+a time. This setting is independent of `incremental`, which affects
+`ssg generate`.
+
+For a local or mounted destination, store the record in an existing private
+directory outside both the generated output and the web root:
+
+```ts title="ssg.config.ts"
+import { defineConfig } from "@vincle/ssg";
+import { directory, incrementalState } from "@vincle/ssg/deploy";
+
+export default defineConfig({
+  deploy: directory({ path: "/var/www/site" }),
+  incrementalState: incrementalState.file({ path: "/var/lib/vincle/site.json" }),
+});
+```
+
+For jobs on multiple machines, you can keep the record in a private S3 or R2
+bucket even when the site goes to SFTP:
+
+```ts title="ssg.config.ts"
+import { defineConfig } from "@vincle/ssg";
+import { incrementalState, sftp } from "@vincle/ssg/deploy";
+
+export default defineConfig({
+  deploy: sftp({ host: "example.com", user: "deploy", path: "/var/www/site" }),
+  incrementalState: incrementalState.s3({
+    bucket: "my-private-deploy-state",
+    region: "eu-west-3",
+    key: "site/deploy.json",
+  }),
+});
+```
+
+Keep the bucket private. Another prefix in the site's public bucket is not
+private. The state store uses the same AWS environment variables as `s3()` and
+needs `s3:GetObject`, `s3:PutObject` and `s3:ListBucket` (so a missing object can be
+distinguished from a permission error). For a local record, keep the file between
+runs and make sure its parent directory is writable by the deploy job. If a
+configured state store cannot be accessed, the deploy fails instead of falling
+back to public storage.
+
+### Upgrading from 0.8.0
+
+If you deployed with 0.8.0, first block all public access to the old
+`.vincle-deploy.json`, including through your CDN and any directly reachable
+origin. If you want to keep the old inventory, copy the record to the private
+location you configured and run `ssg deploy --dry-run` to review the plan. Once you
+have checked the copy, remove the old record and purge any cached public copy.
+The upgrade does not remove it for you. If you start with an empty record, the
+first run sends everything and does not prune files from earlier deployments.
 
 ## A server over SSH
 
@@ -68,21 +122,19 @@ hosting or the CDN in front of it.
 
 ## Another storage
 
-`fileTarget` takes functions that read, write and remove files, and works out
-the differences:
+`fileTarget` takes functions that write and remove files, and works out the
+differences when private state is configured:
 
 ```ts title="deploy-target.ts"
 import { fileTarget } from "@vincle/ssg/deploy";
 
 declare const storage: {
-  get(path: string): Promise<Uint8Array | undefined>;
   put(path: string, content: Uint8Array): Promise<void>;
   delete(path: string): Promise<void>;
 };
 
 export const target = fileTarget({
   name: "my storage",
-  read: (path) => storage.get(path),
   async write(files) {
     for (const file of files) await storage.put(file.path, await file.read());
   },

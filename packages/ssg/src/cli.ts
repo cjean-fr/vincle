@@ -95,7 +95,7 @@ export async function runCli(args: string[]): Promise<void> {
     values.config,
     files,
   );
-  const { dev: development, incremental = true, deploy, ...shared } = config;
+  const { dev: development, incremental = true, deploy, incrementalState, ...shared } = config;
   const projectRoot = values.root ? root : path.resolve(root, shared.root ?? ".");
   process.chdir(projectRoot);
   if (command === "deploy") {
@@ -105,6 +105,7 @@ export async function runCli(args: string[]): Promise<void> {
     const report = await runDeploy(deploy, path.resolve(projectRoot, shared.out ?? "dist"), {
       dryRun,
       force: values.force === true,
+      ...(incrementalState === undefined ? {} : { incrementalState }),
     });
     console.log(deploySummary(deploy.name, report, performance.now() - started, dryRun));
     return;

@@ -1,9 +1,17 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { directory, fileTarget, type DeployTarget, type FileStore } from "../src/deploy.js";
+import {
+  directory,
+  fileTarget,
+  incrementalState,
+  type DeploySite,
+  type DeployTarget,
+  type FileStore,
+} from "../src/deploy.js";
 import { runDeploy } from "../src/deploy/run.js";
 
 const roots: string[] = [];
@@ -31,20 +39,36 @@ async function workspace() {
       .filter((entry) => entry.isFile() && entry.name !== RECORD)
       .map((entry) => path.relative(remote, path.join(entry.parentPath, entry.name)))
       .toSorted();
-  const deploy = (options = {}, target: DeployTarget = directory({ path: remote })) =>
-    runDeploy(target, out, { dryRun: false, force: false, ...options });
-  return { root, out, remote, generate, published, deploy };
+  const statePath = path.join(root, "private.json");
+  const state = incrementalState.file({ path: statePath });
+  const deploy = (
+    options: Partial<Omit<DeploySite, "incrementalState">> & {
+      incrementalState?: DeploySite["incrementalState"];
+    } = {},
+    target: DeployTarget = directory({ path: remote }),
+  ) => {
+    const selected = "incrementalState" in options ? options.incrementalState : state;
+    return runDeploy(target, out, {
+      dryRun: options.dryRun ?? false,
+      force: options.force ?? false,
+      ...(selected && { incrementalState: selected }),
+    });
+  };
+  return { root, out, remote, statePath, generate, published, deploy };
 }
 
 test("only differences are sent, and files the site does not own are kept", async () => {
-  const { remote, generate, published, deploy } = await workspace();
+  const { remote, statePath, generate, published, deploy } = await workspace();
   await writeFile(path.join(remote, "foreign.txt"), "someone else's");
   await generate({ "index.html": "one", "a/index.html": "a", "assets/x.css": "x" });
   expect(await deploy({ dryRun: true })).toMatchObject({ unchanged: 0, removed: [] });
   expect(await published()).toEqual(["foreign.txt"]);
+  await expect(stat(statePath)).rejects.toMatchObject({ code: "ENOENT" });
 
   expect((await deploy()).uploaded).toEqual(["a/index.html", "assets/x.css", "index.html"]);
   expect(await deploy()).toEqual({ uploaded: [], removed: [], unchanged: 3 });
+  expect(await readdir(remote)).not.toContain(RECORD);
+  if (process.platform !== "win32") expect((await stat(statePath)).mode & 0o777).toBe(0o600);
   expect((await deploy({ force: true })).uploaded).toHaveLength(3);
 
   await generate({ "index.html": "two", "assets/x.css": "x" });
@@ -118,15 +142,12 @@ test("an interrupted deployment is completed, even when the site returns to its 
 });
 
 test("remote data cannot direct a deletion or a write outside the target", async () => {
-  const { root, remote, generate, deploy } = await workspace();
+  const { root, remote, statePath, generate, deploy } = await workspace();
   await writeFile(path.join(root, "secret.txt"), "keep");
   await generate({ "index.html": "page" });
-  await writeFile(
-    path.join(remote, RECORD),
-    JSON.stringify({ version: 1, files: { "../secret.txt": "x" } }),
-  );
+  await writeFile(statePath, JSON.stringify({ version: 1, files: { "../secret.txt": "x" } }));
   await expect(deploy()).rejects.toMatchObject({ reason: "DEPLOY_FAILED" });
-  await rm(path.join(remote, RECORD));
+  await rm(statePath);
 
   await mkdir(path.join(root, "elsewhere"));
   await symlink(path.join(root, "elsewhere"), path.join(remote, "assets"));
@@ -143,4 +164,73 @@ test("the deployment directory must exist and stay apart from the site", async (
   await expect(to(path.join(root, "missing"))).rejects.toThrow("does not exist");
   await expect(to(out)).rejects.toThrow("must not contain one another");
   await expect(to(root)).rejects.toThrow("must not contain one another");
+});
+
+test("without private state every file is sent and an old record and obsolete files stay untouched", async () => {
+  const { remote, generate, deploy } = await workspace();
+  const legacy = path.join(remote, RECORD);
+  await writeFile(legacy, "old state");
+  await writeFile(path.join(remote, "old.html"), "old page");
+  await generate({ "index.html": "page" });
+  const options = { incrementalState: undefined };
+  const report = { uploaded: ["index.html"], removed: [], unchanged: 0 };
+  expect(await deploy({ ...options, dryRun: true })).toEqual(report);
+  expect(await deploy(options)).toEqual(report);
+  expect(await deploy(options)).toEqual(report);
+  expect(await readFile(legacy, "utf8")).toBe("old state");
+  expect(await readFile(path.join(remote, "old.html"), "utf8")).toBe("old page");
+});
+
+test("a copied v1 deployment record keeps unchanged files and prunes obsolete ones", async () => {
+  const { remote, statePath, generate, deploy } = await workspace();
+  const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+  const legacy = path.join(remote, RECORD);
+  const original = JSON.stringify({
+    version: 1,
+    files: { "index.html": hash("same"), "old.html": hash("obsolete") },
+  });
+  await writeFile(legacy, original);
+  await writeFile(path.join(remote, "index.html"), "same");
+  await writeFile(path.join(remote, "old.html"), "obsolete");
+  await writeFile(statePath, await readFile(legacy));
+  await generate({ "index.html": "same" });
+  const report = { uploaded: [], removed: ["old.html"], unchanged: 1 };
+  expect(await deploy({ dryRun: true })).toEqual(report);
+  expect(await readFile(statePath, "utf8")).toBe(original);
+  expect(await deploy()).toEqual(report);
+  expect(await readFile(legacy, "utf8")).toBe(original);
+  await expect(stat(path.join(remote, "old.html"))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("rejects state in the output or deployment directory before sending any files", async () => {
+  const { root, remote, out, generate, deploy } = await workspace();
+  await generate({ "index.html": "page" });
+  const stateAt = (dir: string) => ({
+    incrementalState: incrementalState.file({ path: path.join(dir, RECORD) }),
+  });
+  await expect(deploy(stateAt(out))).rejects.toThrow("must not be in the generated site");
+  await expect(deploy(stateAt(remote))).rejects.toThrow("must not be in the deployment directory");
+  const alias = path.join(root, "alias");
+  await symlink(remote, alias, "dir");
+  await expect(deploy(stateAt(alias))).rejects.toThrow("must not be in the deployment directory");
+  await expect(deploy(stateAt(path.join(root, "missing")))).rejects.toMatchObject({
+    reason: "DEPLOY_FAILED",
+  });
+  expect(await readdir(remote)).toEqual([]);
+  expect(await readdir(out)).toEqual(["index.html"]);
+});
+
+test("an unavailable private record cannot silently fall back to a full deployment", async () => {
+  const { generate, published, deploy } = await workspace();
+  await generate({ "index.html": "page" });
+  const fail = () => {
+    throw new Error("private storage unavailable");
+  };
+  await expect(
+    deploy({ incrementalState: { name: "test", read: fail, write: fail } }),
+  ).rejects.toThrow("private storage unavailable");
+  await expect(
+    deploy({ incrementalState: { name: "test", read: () => undefined, write: fail } }),
+  ).rejects.toThrow("private storage unavailable");
+  expect(await published()).toEqual([]);
 });

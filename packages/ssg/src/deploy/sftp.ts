@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -109,18 +109,10 @@ export function sftpTarget(
   };
   return fileTarget({
     name,
-    read: (file) =>
-      withTemporary(async (temporary) => {
-        const local = path.join(temporary, "file");
-        const errors = await run([`-get ${quote(file)} ${quote(local)}`]);
-        try {
-          return await readFile(local);
-        } catch {
-          // Only a missing file means a first deployment.
-          if (!missing.test(errors)) refuse(errors || "the file could not be read");
-          return undefined;
-        }
-      }),
+    // A no-change deployment must still reject a missing destination.
+    async check(site) {
+      if (site.incrementalState || site.dryRun) await run([]);
+    },
     write: (files) =>
       withTemporary(async (temporary) => {
         const commands = directoriesOf(files.map((file) => file.path)).map(

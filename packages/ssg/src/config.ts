@@ -1,4 +1,4 @@
-import type { DeployTarget } from "./deploy/types.js";
+import type { DeployTarget, IncrementalState } from "./deploy/types.js";
 import type { DevOptions } from "./dev.js";
 import type { SsgOptions } from "./types.js";
 
@@ -11,6 +11,8 @@ export interface SsgConfig extends SsgOptions {
   incremental?: boolean;
   /** Where `ssg deploy` publishes the site; targets come from `@vincle/ssg/deploy`. */
   deploy?: DeployTarget;
+  /** Private storage for incremental deployment, independent of incremental generation. */
+  incrementalState?: IncrementalState;
   dev?: Pick<DevOptions, "vite" | "notFound" | "redirects" | "statuses" | "mimeTypes">;
 }
 /** Environment handed to a config factory: "serve" under `ssg dev`, otherwise the command name. */

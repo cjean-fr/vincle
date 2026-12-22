@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-import type { DeployFile, DeployReport, DeployTarget } from "./types.js";
+import type { DeployFile, DeployReport, DeploySite, DeployTarget } from "./types.js";
 
 import { diagnose, failure } from "../errors.js";
 import { isValidRelativePath } from "../outputs.js";
@@ -10,7 +10,7 @@ import { isValidRelativePath } from "../outputs.js";
 export async function runDeploy(
   target: DeployTarget,
   directory: string,
-  options: { dryRun: boolean; force: boolean },
+  options: Pick<DeploySite, "dryRun" | "force" | "incrementalState">,
 ): Promise<DeployReport> {
   return diagnose(
     async () => {
@@ -20,7 +20,7 @@ export async function runDeploy(
     `Could not deploy to ${target.name}`,
     {
       reason: "DEPLOY_FAILED",
-      hint: "Fix the cause below and run ssg deploy again: it resumes with the files still to send.",
+      hint: "Fix the cause below and run ssg deploy again.",
       context: { target: target.name, out: directory },
     },
   );

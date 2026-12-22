@@ -1,4 +1,4 @@
-import { lstat, mkdir, readFile, realpath, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, realpath, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import type { DeployTarget } from "./types.js";
@@ -6,6 +6,7 @@ import type { DeployTarget } from "./types.js";
 import { failure } from "../errors.js";
 import { concurrently } from "./concurrency.js";
 import { fileTarget } from "./file-target.js";
+import { inside, resolveStatePath } from "./local-state.js";
 
 export interface DirectoryOptions {
   /** Existing directory that receives the site; relative paths resolve from the project root. */
@@ -13,8 +14,6 @@ export interface DirectoryOptions {
 }
 
 const code = (error: unknown) => (error as NodeJS.ErrnoException).code;
-const inside = (file: string, parent: string) =>
-  file === parent || file.startsWith(parent + path.sep);
 
 /** Deploy to a local or mounted directory, such as `/var/www/site`. */
 export function directory(options: DirectoryOptions): DeployTarget {
@@ -62,14 +61,13 @@ export function directory(options: DirectoryOptions): DeployTarget {
           hint: "Give directory() a path outside the output directory of ssg generate.",
           context: { path: root, out: source },
         });
-    },
-    async read(name) {
-      try {
-        return await readFile(await locate(await resolveRoot(), name));
-      } catch (error) {
-        if (code(error) === "ENOENT") return undefined;
-        throw error;
-      }
+      const stateFile = await resolveStatePath(site.incrementalState);
+      if (stateFile && inside(stateFile, root))
+        throw failure("The incremental state file must not be in the deployment directory.", {
+          reason: "DEPLOY_FAILED",
+          hint: "Set incrementalState to a private file outside the public site.",
+          context: { file: stateFile, target: root },
+        });
     },
     async write(files) {
       const root = await resolveRoot();

@@ -71,9 +71,11 @@ source, imports, layouts, `meta` and files passed to `context.watch`. A page tha
 reads anything else sets `meta.incremental: false`. `--no-incremental` renders
 everything. See [Incremental builds](https://vincle.cjean.fr/integration/ssg/concepts#incremental-builds).
 
-`ssg deploy` sends the files that differ from the last deployment to the target set
-in `deploy`, imported from `@vincle/ssg/deploy`. See
-[Self-hosting](https://vincle.cjean.fr/integration/ssg/self-hosting).
+`ssg deploy` sends the generated files to the target set in `deploy`, imported
+from `@vincle/ssg/deploy`. It sends every file and leaves obsolete files alone
+unless you configure `incrementalState` with private storage. See
+[Self-hosting](https://vincle.cjean.fr/integration/ssg/self-hosting) for setup and
+how to move an existing 0.8.0 deployment record.
 
 Dev output lives in the OS temporary directory, outside Vite's watched project.
 Both `DevServer.close()` and `server.vite.close()` perform full SSG cleanup;
