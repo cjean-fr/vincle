@@ -15,6 +15,15 @@ function errorCtx(): { error: (msg: string) => never } {
   };
 }
 
+/** The module that code compiled by this plugin imports its helpers from. */
+async function runtimeOf(plugin: ReturnType<typeof precompile>): Promise<string | undefined> {
+  // @ts-expect-error: internal hook
+  const out = (await plugin.transform.call({}, "export const x = <p>hi</p>;", "/app/x.tsx")) as {
+    code: string;
+  };
+  return out.code.match(/from "([^"]+)"/)?.[1];
+}
+
 describe("the vite adapter", () => {
   async function callTransform(
     code: string,
@@ -52,11 +61,11 @@ describe("the vite adapter", () => {
     expect(result).toBeUndefined();
   });
 
-  it("transforms JSX with default virtual runtime module", async () => {
+  it("imports the helpers from @vincle/core by default", async () => {
     const code = `const x = <div class="foo">{name}</div>;`;
     const result = await callTransform(code, "/src/app.tsx");
     expect(result).not.toBeUndefined();
-    expect(result!.code).toContain("virtual:vincle-precompile-runtime");
+    expect(result!.code).toContain('from "@vincle/core/jsx-runtime"');
     expect(result!.code).toContain("jsxTemplate");
     expect(result!.code).toContain("name");
   });
@@ -68,13 +77,6 @@ describe("the vite adapter", () => {
     });
     expect(result).not.toBeUndefined();
     expect(result!.code).toContain("custom/jsx-runtime");
-  });
-
-  it("falls back to the virtual runtime module when no runtimeSource given", async () => {
-    const code = `const x = <div>hello</div>;`;
-    const result = await callTransform(code, "/src/app.tsx", undefined, "preact");
-    expect(result).not.toBeUndefined();
-    expect(result!.code).toContain("virtual:vincle-precompile-runtime");
   });
 
   it("prefers explicit runtimeSource over the default", async () => {
@@ -97,17 +99,17 @@ describe("the vite adapter", () => {
     expect(result!.code).toContain("jsxTemplate");
   });
 
-  it("uses the virtual runtime module even when esbuild.jsxImportSource is set", async () => {
-    const code = `<div/>`;
-    const result = await callTransform(code, "/src/a.tsx", undefined, "preact");
-    expect(result!.code).toContain("virtual:vincle-precompile-runtime");
-  });
-
   it("passes through sourcemap from transform", async () => {
     const result = await callTransform("<div>{name}</div>", "/src/app.tsx");
     expect(result).not.toBeUndefined();
     expect(result!.map).toBeDefined();
     expect(result!.map!.sources).toContain("/src/app.tsx");
+  });
+
+  it("precompiles a file whose pragma names the runtime of the build", async () => {
+    const code = `/** @jsxImportSource @vincle/core */\nconst x = <div>hello</div>;`;
+    const result = await callTransform(code, "/src/app.tsx");
+    expect(result?.code).toContain('from "@vincle/core/jsx-runtime"');
   });
 
   it("precompiles a file whose pragma names a compatible runtime", async () => {
@@ -217,17 +219,13 @@ describe("the vite adapter", () => {
   });
 
   describe("runtime probe", () => {
-    const RID = "\0virtual:vincle-precompile-runtime";
-
     it("uses preact/jsx-runtime when jsxImportSource is preact (compatible)", async () => {
       const plugin = precompile();
       // @ts-expect-error: internal hook
       plugin.configResolved({ esbuild: { jsxImportSource: "preact" } });
       // @ts-expect-error: internal hook
       await plugin.buildStart.call(errorCtx());
-      // @ts-expect-error: internal hook
-      const vm = plugin.load(RID);
-      expect(vm).toContain("preact/jsx-runtime");
+      expect(await runtimeOf(plugin)).toBe("preact/jsx-runtime");
     });
 
     it("throws when jsxImportSource module has no jsxTemplate export", async () => {
@@ -245,17 +243,12 @@ describe("the vite adapter", () => {
       plugin.configResolved({ esbuild: {} });
       // @ts-expect-error: internal hook
       await plugin.buildStart.call(errorCtx());
-      // @ts-expect-error: internal hook
-      const vm = plugin.load(RID);
-      expect(vm).toContain("@vincle/core/jsx-runtime");
+      expect(await runtimeOf(plugin)).toBe("@vincle/core/jsx-runtime");
     });
 
-    // The two halves of the default path are written in different files: the
-    // transform decides which helpers the output imports, the virtual module
-    // decides which ones it re-exports. Nothing compared them, and a helper
-    // added on one side only is a build that fails with "not exported by": for
-    // every app that does not set `runtimeSource`.
-    it("re-exports every helper the transform can emit", async () => {
+    // A helper the transform emits and the runtime does not export is a build
+    // that fails with "not exported by", for every app that sets no `runtimeSource`.
+    it("imports only helpers the runtime exports", async () => {
       const shapes = [
         'export const a = <a href={url} class="c">{text}</a>;',
         "export const b = <div><style>{css}</style><script>{code}</script></div>;",
@@ -263,50 +256,21 @@ describe("the vite adapter", () => {
         "export const d = <div><img>{alt}</img><br /><Comp x={1} /></div>;",
         "export const e = <>{one}<b>two</b></>;",
       ];
-
-      for (const compatibility of [true, false]) {
-        const plugin = precompile();
+      const plugin = precompile();
+      // @ts-expect-error: internal hook
+      plugin.configResolved({ esbuild: {} });
+      // @ts-expect-error: internal hook
+      await plugin.buildStart.call(errorCtx());
+      const exported = Object.keys(await import("@vincle/core/jsx-runtime"));
+      for (const code of shapes) {
         // @ts-expect-error: internal hook
-        plugin.configResolved({ esbuild: {} });
-        // @ts-expect-error: internal hook
-        await plugin.buildStart.call(errorCtx());
-        // @ts-expect-error: internal hook
-        expect(plugin.load(RID)).toContain('export * from "@vincle/core/jsx-runtime"');
-        const reExported = new Set([
-          "jsx",
-          "jsxTemplate",
-          "jsxTemplateDeferred",
-          "jsxStatic",
-          "jsxPlanDef",
-          "jsxPlanDescriptor",
-          "jsxPlanAttrMeta",
-          "jsxPlanAttrText",
-          "jsxPlanText",
-          "jsxPlanEscape",
-          "jsxPlanDsih",
-          "jsxPlanRaw",
-          "jsxPlanDefer",
-          "jsxMap",
-          "jsxPlanComponent",
-          "jsxRawText",
-          "jsxAttr",
-          "jsxEscape",
-          "jsxEscapeDeferred",
-        ]);
-
-        for (const code of shapes) {
-          // @ts-expect-error: internal hook
-          const out = (await plugin.transform.call({}, code, "/src/app.tsx")) as {
-            code: string;
-          } | null;
-          if (!out) continue;
-          const imported = named(out.code, /import \{([^}]*)\} from/);
-          expect(imported).not.toEqual([]);
-          expect(
-            imported.filter((h) => !reExported.has(h)),
-            `${code} (compatibility: ${compatibility})`,
-          ).toEqual([]);
-        }
+        const out = (await plugin.transform.call({}, code, "/src/app.tsx")) as { code: string };
+        const imported = named(out.code, /import \{([^}]*)\} from/);
+        expect(imported).not.toEqual([]);
+        expect(
+          imported.filter((helper) => !exported.includes(helper)),
+          code,
+        ).toEqual([]);
       }
     });
   });
@@ -346,9 +310,7 @@ describe("the vite adapter", () => {
         } catch (error) {
           buildError = (error as Error).message;
         }
-        // @ts-expect-error: same
-        const runtime = plugin.load("\0virtual:vincle-precompile-runtime") as string;
-        return { runtime, warnings, buildError };
+        return { runtime: await runtimeOf(plugin), warnings, buildError };
       } finally {
         await rm(root, { recursive: true, force: true });
       }
@@ -358,7 +320,7 @@ describe("the vite adapter", () => {
       const { runtime, buildError } = await buildFromConfig({
         oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
       });
-      expect(runtime).toContain("preact/jsx-runtime");
+      expect(runtime).toBe("preact/jsx-runtime");
       expect(buildError).toBeUndefined();
     });
 
@@ -366,7 +328,7 @@ describe("the vite adapter", () => {
       const { runtime, buildError } = await buildFromConfig({
         esbuild: { jsx: "automatic", jsxImportSource: "preact" },
       });
-      expect(runtime).toContain("preact/jsx-runtime");
+      expect(runtime).toBe("preact/jsx-runtime");
       expect(buildError).toBeUndefined();
     });
 
@@ -375,7 +337,7 @@ describe("the vite adapter", () => {
         oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
         esbuild: { jsx: "automatic", jsxImportSource: "other" },
       });
-      expect(runtime).toContain("preact/jsx-runtime");
+      expect(runtime).toBe("preact/jsx-runtime");
       expect(buildError).toBeUndefined();
     });
 
@@ -383,7 +345,7 @@ describe("the vite adapter", () => {
       const { runtime, buildError } = await buildFromConfig({
         esbuild: { jsxImportSource: "preact" },
       });
-      expect(runtime).toContain("@vincle/core/jsx-runtime");
+      expect(runtime).toBe("@vincle/core/jsx-runtime");
       expect(buildError).toContain("no JSX runtime source was detected");
     });
 
@@ -395,14 +357,14 @@ describe("the vite adapter", () => {
         { oxc: { jsx: { runtime: "automatic", importSource: "" } } },
       ]) {
         const { runtime, buildError } = await buildFromConfig(config);
-        expect(runtime, JSON.stringify(config)).toContain("@vincle/core/jsx-runtime");
+        expect(runtime, JSON.stringify(config)).toBe("@vincle/core/jsx-runtime");
         expect(buildError, JSON.stringify(config)).toContain("no JSX runtime source was detected");
       }
     });
 
     it("does not infer a runtime from tsconfig alone", async () => {
       const { runtime, buildError } = await buildFromConfig({});
-      expect(runtime).toContain("@vincle/core/jsx-runtime");
+      expect(runtime).toBe("@vincle/core/jsx-runtime");
       expect(buildError).toContain("no JSX runtime source was detected");
     });
 
@@ -421,8 +383,7 @@ describe("the vite adapter", () => {
       };
       // @ts-expect-error: same
       await plugin.buildStart.call(ctx);
-      // @ts-expect-error: same
-      expect(plugin.load("\0virtual:vincle-precompile-runtime")).toContain("preact/jsx-runtime");
+      expect(await runtimeOf(plugin)).toBe("preact/jsx-runtime");
       // @ts-expect-error: same
       plugin.transform.call(ctx, "export const x = <p>hi</p>;", "/app/a.tsx");
       // @ts-expect-error: same

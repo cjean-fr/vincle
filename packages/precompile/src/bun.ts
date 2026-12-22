@@ -57,11 +57,11 @@ function toRuntimePath(source: string): string {
  * bun --preload ./preload.ts server.ts
  * ```
  *
- * Two differences from the Vite adapter, both from what Bun's plugin API offers:
- * there is no virtual module, so the helpers are imported from `runtimeSource`
- * (`@vincle/core/jsx-runtime` unless you say otherwise), and there is no
- * end-of-build hook, so nothing warns when this plugin never matches a file. On
- * Bun the check is direct: a transformed module imports `jsxTemplate`.
+ * Two differences from the Vite adapter: `jsxImportSource` is not read, so the
+ * helpers come from `runtimeSource` (`@vincle/core/jsx-runtime` unless you say
+ * otherwise), and Bun has no end-of-build hook, so nothing warns when this plugin
+ * never matches a file. The check is direct: a transformed module holds its
+ * markup as text, not as `jsx()` calls.
  */
 export default function precompileBun(config?: PluginConfig): BunPrecompilePlugin {
   assertRuntimeSource(config);

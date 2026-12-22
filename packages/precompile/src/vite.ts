@@ -18,15 +18,6 @@ import { declaredRuntimeHelpers } from "./runtime-helpers.js";
 export type { PluginConfig };
 
 /**
- * Virtual module ID that re-exports the three precompile runtime helpers
- * (jsxTemplate, jsxAttr, jsxEscape). Users never need to create a physical
- * adapter file: the plugin provides this module automatically when no
- * explicit runtimeSource is configured.
- */
-const VIRTUAL_MODULE_ID = "virtual:vincle-precompile-runtime";
-const RESOLVED_VIRTUAL_ID = "\0" + VIRTUAL_MODULE_ID;
-
-/**
  * Convention for deriving a framework's precompile runtime path from its
  * jsxImportSource.  Matches Deno's own JSX transform, which appends
  * `/jsx-runtime` to the import source value.
@@ -89,7 +80,6 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
   assertRuntimeSource(config);
   const explicitRuntimeSource = config?.runtimeSource;
 
-  let runtimeSourceForTransform: string = VIRTUAL_MODULE_ID;
   let renderAttr: RenderAttr | null = null;
   /**
    * The runtime's `jsxEscape`, loaded at build time: static text is then
@@ -134,21 +124,15 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
   /**
    * When jsxImportSource is set, this holds the candidate path
    * ("{source}/jsx-runtime") so buildStart can probe it at build time.
-   * If the probe finds jsxTemplate the virtual module re-exports from
-   * there; otherwise it falls back to RUNTIME_SOURCE.
    */
   let candidateFrameworkRuntime: string | null = null;
 
   /**
-   * The actual module that the virtual module re-exports from.  Set
-   * during buildStart: either the framework's runtime (when the probe
-   * succeeds) or @vincle/core/jsx-precompile-runtime.
-   *
-   * When runtimeSource is explicit, the virtual module is not involved
-   * and this field is unused; the build-time load reads explicitRuntimeSource
-   * first.
+   * The module the generated code imports its helpers from: the explicit
+   * runtimeSource, else the framework's runtime once buildStart has probed it,
+   * else @vincle/core/jsx-runtime.
    */
-  let resolvedRuntimeSource: string = RUNTIME_SOURCE;
+  let resolvedRuntimeSource: string = explicitRuntimeSource ?? RUNTIME_SOURCE;
 
   /**
    * What this build actually handed to the plugin.
@@ -170,12 +154,7 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
 
     configResolved(resolvedConfig: ResolvedConfig) {
       isBuild = resolvedConfig.command === "build";
-      if (explicitRuntimeSource) {
-        runtimeSourceForTransform = explicitRuntimeSource;
-        return;
-      }
-
-      runtimeSourceForTransform = VIRTUAL_MODULE_ID;
+      if (explicitRuntimeSource) return;
 
       const jsxImportSource = configuredImportSource(resolvedConfig);
       if (jsxImportSource) {
@@ -183,25 +162,8 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
       }
     },
 
-    resolveId(id: string) {
-      if (id === VIRTUAL_MODULE_ID) return RESOLVED_VIRTUAL_ID;
-      return null;
-    },
-
-    load(id: string) {
-      if (id === RESOLVED_VIRTUAL_ID) {
-        return `export * from "${resolvedRuntimeSource}";`;
-      }
-      return null;
-    },
-
     async buildStart() {
-      // If the user provided an explicit runtimeSource, that is the
-      // source for the build-time dynamic import (the virtual module
-      // is bypassed, so resolvedRuntimeSource is irrelevant).
-      if (explicitRuntimeSource) {
-        resolvedRuntimeSource = explicitRuntimeSource;
-      } else if (candidateFrameworkRuntime) {
+      if (candidateFrameworkRuntime) {
         // Probe {jsxImportSource}/jsx-runtime for the precompile helpers.
         // Preact, Hono and @vincle/core export jsxTemplate here; React
         // does not: the probe throws a clear build error.
@@ -284,7 +246,7 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
       // configured for this build. If that runtime declares the "vincle"
       // precompile dialect, precompile with it; otherwise delegate to the
       // bundler's own transform (return undefined).
-      let resolvedRuntimeSourceForFile = runtimeSourceForTransform;
+      let resolvedRuntimeSourceForFile = resolvedRuntimeSource;
       let renderAttrForFile: RenderAttr | null = renderAttr;
       let renderEscapeForFile: RenderEscape | null = renderEscape;
       let jsxStaticForFile: boolean = jsxStatic;
@@ -296,11 +258,7 @@ export default function vitePrecompile(config?: PluginConfig): Plugin {
 
       const declared = detectJsxImportSource(code);
       if (declared !== null) {
-        const configuredBase =
-          runtimeSourceForTransform === VIRTUAL_MODULE_ID
-            ? resolvedRuntimeSource
-            : runtimeSourceForTransform;
-        if (normalizeJsxSource(declared) !== normalizeJsxSource(configuredBase)) {
+        if (normalizeJsxSource(declared) !== normalizeJsxSource(resolvedRuntimeSource)) {
           const runtimePath = toRuntimePath(declared);
           if (!perFileRuntimeCache.has(runtimePath)) {
             let loaded: {

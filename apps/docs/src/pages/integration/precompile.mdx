@@ -19,10 +19,11 @@ jsxTemplate`<div ${jsxAttr("class", cls)}><span>${jsxEscape(text)}</span></div>`
 
 It is a port of Deno's precompile, available on any JS runtime (Node, Bun,
 Deno, Edge, browser) through a Vite plugin, a Bun plugin, or the transform on
-its own. The generated code calls three helpers, `jsxTemplate`, `jsxAttr` and
-`jsxEscape`, and nothing else: any
+its own. The generated code imports only what the target runtime exports. `jsx`,
+`jsxTemplate`, `jsxAttr` and `jsxEscape` are enough: any
 [Deno-precompile-compatible](https://docs.deno.com/runtime/reference/jsx/)
-runtime provides them.
+runtime provides them. `@vincle/core` exports more helpers, and the output for it
+uses them to do less work per render.
 
 | Framework | `jsxImportSource` | Compatible |
 | --------- | ----------------- | ---------- |
@@ -88,8 +89,7 @@ export default defineConfig({
 ```
 
 No adapter file, no extra config: the plugin detects the runtime from your
-`jsxImportSource` and wires the helpers through a virtual module
-(`virtual:vincle-precompile-runtime`).
+`jsxImportSource`, and the compiled files import their helpers from it.
 
 ### Bun
 
@@ -109,8 +109,8 @@ plugin(precompile());
 bun --preload ./preload.ts server.ts
 ```
 
-There is no virtual module here: the helpers are imported from `runtimeSource`
-(`@vincle/core/jsx-runtime` unless you set another).
+The Bun plugin does not read `jsxImportSource`: the helpers are imported from
+`runtimeSource` (`@vincle/core/jsx-runtime` unless you set another).
 
 ### Any other pipeline
 
@@ -151,11 +151,11 @@ plugin warns at the end of a build it did nothing in:
 If that build does not render your JSX, the plugin does not belong in it.
 Otherwise your modules are not reaching Vite. The Bun plugin has no
 end-of-build hook, so it does not warn. The check that works everywhere: a
-transformed module imports `jsxTemplate`.
+transformed module holds its markup as text, not as `jsx()` calls.
 
 ### Custom runtime
 
-To use your own implementation of the three helpers, point `runtimeSource` to
+To use your own implementation of these helpers, point `runtimeSource` to
 your module:
 
 ```ts
@@ -165,7 +165,7 @@ precompile({
 ```
 
 A module wrapping `@vincle/core` keeps its output only by re-exporting it
-whole; naming only the three helpers makes it another runtime:
+whole; naming only some of its exports makes it another runtime:
 
 ```ts
 // vincle-runtime.ts

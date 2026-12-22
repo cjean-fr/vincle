@@ -1944,10 +1944,6 @@ describe("precompileTransform", () => {
    * precompile defined and Preact and Hono also export. A generated call to
    * anything else is not a wrong byte, it is a missing import: the build breaks,
    * and only for the runtime that lacks it.
-   *
-   * This is the check that was missing when a fourth helper was added for
-   * rawtext holes: every unit test passed the runtime source explicitly, and the
-   * plugin's virtual module, which must re-export the full set, was not tested.
    */
   // `jsxStatic` is the dialect's additive member: emitted only when the
   // runtime is known to export it, so the import can never dangle.
