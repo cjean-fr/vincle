@@ -11,7 +11,7 @@ import {
 import { jsx, jsxEscape } from "./jsx-runtime.js";
 import { renderNode, renderToString } from "./render.js";
 import { NS_HTML } from "./tag.js";
-import { raw, RawString, VNode } from "./types.js";
+import { raw, VNode } from "./types.js";
 
 // ── escapeContent ────────────────────────────────────────────────────────────
 
@@ -499,8 +499,8 @@ describe("one leaf taxonomy, three entry points", () => {
         );
       }
 
-      const pre = await jsxEscape(v);
-      if (!(pre instanceof RawString) || pre.value !== norm) {
+      const pre = await renderToString(jsxEscape(v));
+      if (pre !== norm) {
         failures.push(`jsxEscape(${String(v)}) → ${JSON.stringify(pre)} ≠ ${JSON.stringify(norm)}`);
       }
     }

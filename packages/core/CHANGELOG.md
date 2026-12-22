@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- **Security**: the text of a `<script>` or `<style>` under `<svg>` or `<math>` is escaped as ordinary text when precompiled JSX comes from an async component or a promise. JavaScript awaited the precompiled node before the walk knew where it sat, so it was rendered under HTML's raw-text rule, and an `<img onerror>` in that text became active. The node is no longer a thenable: code that calls `jsxTemplate` directly passes the result to `renderToString` instead of awaiting it.
 - **Security**: the text of a `<script>` or `<style>` can no longer close a parent whose content the parser reads as text. Under `<noscript><style>`, a `</noscript>` in the CSS ended the `<noscript>`, and the markup after it became active. The end tags of `noscript`, `title`, `textarea`, `iframe`, `xmp`, `noembed` and `noframes` are now escaped like `</style>` and `</script>`, and so is `<esi:`, which an ESI processor reads inside a `<script>`.
 - Close the fallback context frames in their actual settlement order, without restoring a closed scope or Provider. New entries stay blocked until all pending callbacks settle.
 

@@ -11,7 +11,7 @@ import {
   Fragment,
 } from "../src/jsx-runtime.js";
 import { renderToString } from "../src/render.js";
-import { raw, RawString, VNode } from "../src/types.js";
+import { raw, RawString } from "../src/types.js";
 
 /**
  * Path-equivalence fuzzer for the **third** renderer.
@@ -184,12 +184,11 @@ async function viaEscape(v: unknown): Promise<string> {
   const escaped = await jsxEscape(v);
   // `jsxEscape` lets a VNode through untouched by contract: the caller is the
   // rendez-vous that walks it. That is what a transform's generated code does.
-  return escaped instanceof VNode ? renderToString(escaped) : escaped.value;
+  return renderToString(escaped);
 }
 
 async function viaTemplate(v: unknown): Promise<string> {
-  const out = await jsxTemplate(["", ""], v);
-  return out.value;
+  return renderToString(jsxTemplate(["", ""], v));
 }
 
 const viaDeferredTemplate = (v: unknown): Promise<string> =>
@@ -220,8 +219,7 @@ const viaWalkRawtext = (v: unknown, tag: string): Promise<string> =>
   renderToString(jsx("div", { children: jsx(tag, { children: v }) }));
 
 async function viaTemplateRawtext(v: unknown, tag: string): Promise<string> {
-  const out = await jsxTemplate(["<div>", "</div>"], jsx(tag, { children: v }));
-  return out.value;
+  return renderToString(jsxTemplate(["<div>", "</div>"], jsx(tag, { children: v })));
 }
 
 // ── The same values, in a template with more than one hole ─────────────────
@@ -271,7 +269,7 @@ const viaTemplateMulti = async ({
 }: {
   frags: string[];
   vals: unknown[];
-}): Promise<string> => (await jsxTemplate(frags, ...vals)).value;
+}): Promise<string> => renderToString(jsxTemplate(frags, ...vals));
 
 const viaDeferredTemplateMulti = ({
   frags,
@@ -477,12 +475,12 @@ describe("path equivalence: precompile ≡ tree-walk", () => {
   });
 
   test("jsxTemplate interleaves its static fragments around every hole shape", async () => {
-    const out = await jsxTemplate(
+    const out = jsxTemplate(
       ["<ul>", "|", "</ul>"],
       [jsx(() => jsx("li", { children: "a" }), {})],
       new Set(["x", "y"]),
     );
-    expect(out.value).toBe("<ul><li>a</li>|xy</ul>");
+    expect(await renderToString(out)).toBe("<ul><li>a</li>|xy</ul>");
   });
 
   test("a RawString hole is not escaped twice", async () => {

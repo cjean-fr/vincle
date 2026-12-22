@@ -551,7 +551,7 @@ describe("jsxEscape: synchronous collections", () => {
   const value = async (v: unknown): Promise<string> => {
     const r = await jsxEscape(v);
     if (r instanceof VNode) throw new Error("unexpected VNode from jsxEscape");
-    return r.value;
+    return renderToString(r);
   };
 
   test("an array is concatenated, each item escaped", async () => {
@@ -593,7 +593,7 @@ describe("jsxEscape: promises and async iterables", () => {
   const value = async (v: unknown): Promise<string> => {
     const r = await jsxEscape(v);
     if (r instanceof VNode) throw new Error("unexpected VNode from jsxEscape");
-    return r.value;
+    return renderToString(r);
   };
 
   test("a promise is awaited and its result escaped", async () => {
@@ -644,17 +644,17 @@ describe("jsxEscape: promises and async iterables", () => {
   });
 
   test("a rejection propagates instead of being swallowed", async () => {
-    await expect(Promise.resolve(jsxEscape(Promise.reject(new Error("boom"))))).rejects.toThrow(
+    await expect(renderToString(jsxEscape(Promise.reject(new Error("boom"))))).rejects.toThrow(
       "boom",
     );
     await expect(
-      Promise.resolve(jsxEscape(["ok", Promise.reject(new Error("boom"))])),
+      renderToString(jsxEscape(["ok", Promise.reject(new Error("boom"))])),
     ).rejects.toThrow("boom");
   });
 });
 
 describe("jsxTemplate: promise holes", () => {
-  const value = async (v: RawString | PromiseLike<RawString>): Promise<string> => (await v).value;
+  const value = (v: unknown): Promise<string> => renderToString(v);
 
   test("a promised hole is awaited, and the static parts stay put", async () => {
     expect(await value(jsxTemplate`<p>${jsxEscape(Promise.resolve("x & y"))}</p>`)).toBe(
@@ -692,7 +692,7 @@ describe("jsxTemplate: promise holes", () => {
 
   test("a rejected hole rejects the template", async () => {
     await expect(
-      Promise.resolve(jsxTemplate`<p>${Promise.reject(new Error("boom"))}</p>`),
+      renderToString(jsxTemplate`<p>${Promise.reject(new Error("boom"))}</p>`),
     ).rejects.toThrow("boom");
   });
 });
@@ -714,14 +714,22 @@ describe("jsxEscape: VNode contract", () => {
 
   test("a VNode inside an array passes through the escape walk", async () => {
     const vnode = jsx("b", { children: "bold" });
-    const out = await jsxEscape(["a ", vnode, " c"]);
-    expect(out instanceof RawString).toBe(true);
-    expect((out as RawString).value).toBe("a <b>bold</b> c");
+    expect(await renderToString(jsxEscape(["a ", vnode, " c"]))).toBe("a <b>bold</b> c");
+  });
+});
+
+describe("jsxTemplate: returned by an async component", () => {
+  test("a script or style in it follows the rules of the place it lands in", async () => {
+    const css = "</style><img onerror=x>";
+    const Later = async () => jsxTemplate`<g>${jsx("style", { children: css })}</g>`;
+    expect(await renderToString(jsx("svg", { children: jsx(Later, {}) }))).toBe(
+      "<svg><g><style>&lt;/style&gt;&lt;img onerror=x&gt;</style></g></svg>",
+    );
   });
 });
 
 describe("jsxTemplate: VNode holes", () => {
-  const value = async (v: RawString | PromiseLike<RawString>): Promise<string> => (await v).value;
+  const value = (v: unknown): Promise<string> => renderToString(v);
 
   test("a component hole renders its markup", async () => {
     const Foo = ({ x }: { x: number }) => jsx("b", { children: `x=${x}` });

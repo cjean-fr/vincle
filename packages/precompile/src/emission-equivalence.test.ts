@@ -79,6 +79,7 @@ const Fixed = () => <hr class="f" />;
 const shape = (c) => (Array.isArray(c) ? c.map((x) => typeof x).join(",") : typeof c);
 const Shape = ({ children }) => <kbd title={shape(children)}>{children}</kbd>;
 const Later = async ({ label }) => <s>{label}</s>;
+const LaterCode = async ({ label }) => <g><style>{label}</style></g>;
 const Opaque = (props) => <q {...props} />;
 const Taken = ({ label }) => <b>{label}</b>;
 const Theme = createContext("light");
@@ -182,6 +183,7 @@ function genComponent(r: Random, depth: number): string {
       `<Fixed>${child}</Fixed>`,
       `<Shape>${child}</Shape>`,
       `<Later ${label} />`,
+      `<LaterCode ${label} />`,
       `<Opaque title={s}>${child}</Opaque>`,
       `<>{taken({ Taken: Item })}</>`,
       `<Taken ${label} />`,

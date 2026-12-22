@@ -20,9 +20,9 @@
  *
  * Two shapes the helpers return are opaque by design:
  *
- * - `TemplateNode`: markup whose component holes must run at render time. It
- *   implements `Promise<RawString>` so an existing caller can `await` a
- *   template result; everything else about it is private.
+ * - `TemplateNode`: markup whose component holes must run at render time. Not a
+ *   thenable: an async component returns one, and `await` would render it before
+ *   the walk knows whether it sits under `<svg>`. `renderToString` renders it.
  * - `ElementAttr`: an attribute whose answer needs the start tag (SMIL
  *   animations). Deliberately not a `RawString`, so no consumer can emit it as
  *   markup by mistake; only the template holding the tag resolves it.

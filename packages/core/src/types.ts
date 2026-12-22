@@ -82,11 +82,9 @@ export class RawUrl {
  * Markup whose component holes must be evaluated at render time.
  *
  * Part of the internal precompile contract (see `jsx-precompile-runtime.ts`):
- * opaque to consumers. It implements `Promise<RawString>` so a template result
- * can be awaited; no other member is public, and constructing one outside the
- * runtime is not supported.
+ * opaque to consumers, and constructing one outside the runtime is not supported.
  */
-export class TemplateNode implements Promise<RawString> {
+export class TemplateNode {
   /** `ns`: the parsing rules where the template is placed, for the holes that hold a `<script>` or `<style>`. */
   readonly render: (ns?: Namespace) => RawString | Promise<RawString>;
   constructor(render: (ns?: Namespace) => RawString | Promise<RawString> = renderFromText) {
@@ -102,30 +100,6 @@ export class TemplateNode implements Promise<RawString> {
   renderText(ns: Namespace): string | Promise<string> {
     const rendered = this.render(ns);
     return rendered instanceof Promise ? rendered.then((raw) => raw.value) : rendered.value;
-  }
-
-  get [Symbol.toStringTag](): string {
-    return "Promise";
-  }
-
-  // oxlint-disable-next-line unicorn/no-thenable -- Preserves await on jsxTemplate for existing callers.
-  then<TResult1 = RawString, TResult2 = never>(
-    onfulfilled?: ((value: RawString) => TResult1 | PromiseLike<TResult1>) | null,
-    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
-  ): Promise<TResult1 | TResult2> {
-    return Promise.resolve()
-      .then(() => this.render())
-      .then(onfulfilled, onrejected);
-  }
-
-  catch<TResult = never>(
-    onrejected?: ((reason: unknown) => TResult | PromiseLike<TResult>) | null,
-  ): Promise<RawString | TResult> {
-    return this.then(undefined, onrejected);
-  }
-
-  finally(onfinally?: (() => void) | null): Promise<RawString> {
-    return this.then().finally(onfinally);
   }
 }
 
