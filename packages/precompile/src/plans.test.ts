@@ -81,6 +81,36 @@ describe("precompile plans", () => {
     });
   }
 
+  it("emits an element at most twice, however deep it is nested", () => {
+    const depth = 12;
+    const nest = (open: string, close: string) => open.repeat(depth) + "{x}" + close.repeat(depth);
+    const source = `const Mark = () => <hr />;
+      const Late = ({ children, title }) => <p title={title}>{children}</p>;
+      export const a = ${nest('<div {...props}><b class="k">', "</b> text</div>")};
+      export const b = ${nest('<Mark><b class="k">', "</b></Mark>")};
+      export const c = ${nest('<Late><b class="k">', "</b></Late>")};`;
+    let emitted = 0;
+    const countingAttr: typeof jsxAttr = (name, value) => {
+      emitted++;
+      return jsxAttr(name, value);
+    };
+    precompile(
+      source,
+      "fixture.tsx",
+      { runtimeSource },
+      countingAttr,
+      jsxEscape as never,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    );
+    expect(emitted).toBeGreaterThanOrEqual(3 * depth);
+    expect(emitted).toBeLessThanOrEqual(2 * 3 * depth);
+  });
+
   it("keeps literal folds, dynamic fallbacks and nested plans byte-identical to JSX", async () => {
     const cases = {
       literals:

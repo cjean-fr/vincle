@@ -102,6 +102,8 @@ export interface TransformContext {
   componentPlans: Map<string, ComponentPlanRecord>;
   /** Hoisted static markup: constant name to text. */
   statics: Map<string, string>;
+  /** The expression emitted for each element written outside its parent's template. */
+  elements: Map<object, string>;
   /** Identifier prefix for hoisted plan constants, chosen to avoid collisions. */
   planPrefix: string;
 }

@@ -83,6 +83,7 @@ export default function precompileTransform(
     plans: [],
     statics: new Map(),
     componentPlans: new Map(),
+    elements: new Map(),
     planPrefix,
   };
   analyzeComponentPlans(program.body as unknown as AnyNode[], ctx);

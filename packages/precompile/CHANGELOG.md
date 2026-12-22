@@ -10,6 +10,7 @@
 - Pass a component its `children` as ordinary JSX does: one value per child, in an array from two on, so `children.length` and `children.map` work precompiled too. A fragment stays one child. Compatibility mode keeps Deno's grouping.
 - Compile the JSX written inside a spread child, `<ul>{...items.map((i) => <li>{i}</li>)}</ul>`: it was left as JSX in the output. Vincle mode also keeps the spread children of a component and of an element with a spread, which Deno drops.
 - Precompile a file whose `@jsxImportSource` pragma names the runtime the Vite plugin detected: `/** @jsxImportSource @vincle/core */` left it to the bundler without a word. The compiled files import their helpers from that runtime, and the virtual module `virtual:vincle-precompile-runtime` is removed.
+- Compile deeply nested JSX in linear time: the children of a component or of an element with a spread could be compiled twice, so the time doubled with each nesting level.
 - Pass an expression that starts with a bracket as one child when it is alone in a fragment: `<C><b /><>{[n][0]}</></C>` threw on a number. Both modes.
 
 ## 0.10.0 — 2026-11-01

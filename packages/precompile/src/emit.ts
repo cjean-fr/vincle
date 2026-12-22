@@ -252,11 +252,20 @@ function attrName(attr: JSXAttribute): string {
   return `${attr.name.namespace.name}:${attr.name.name.name}`;
 }
 
-/** One expression for a whole element, with no downstream JSX lowering. */
+/**
+ * One expression for a whole element, with no downstream JSX lowering. Kept per
+ * element: a parent that drops one form for another asks again for its children,
+ * and emitting them anew would double the work at every nesting level.
+ */
 function emitElementExpression(node: JSXElement, ctx: TransformContext): string {
-  return isEligibleElement(node, ctx, false)
-    ? transformElement(node, ctx)
-    : transformCall(node, ctx);
+  let text = ctx.elements.get(node);
+  if (text === undefined) {
+    text = isEligibleElement(node, ctx, false)
+      ? transformElement(node, ctx)
+      : transformCall(node, ctx);
+    ctx.elements.set(node, text);
+  }
+  return text;
 }
 
 /** A literal attribute in a call. Deno joins its lines; the runtime gets it as written. */
