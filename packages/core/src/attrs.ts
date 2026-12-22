@@ -322,8 +322,8 @@ export interface AttrMeta {
    * that holds the start tag (see {@link ElementAttr}).
    */
   readonly elementBound: boolean;
-  /** Escaped values already seen under this name; `null` once it stopped memoizing. */
-  escaped: Map<string, string> | null;
+  /** Serialized string fragments already seen under this name; `null` once it stopped memoizing. */
+  escaped: Map<string, readonly [bare: string, spaced: string]> | null;
 }
 
 const ATTR_META = new Map<string, AttrMeta>();
@@ -368,9 +368,9 @@ export function attrMeta(key: string): AttrMeta {
 }
 
 // Whether a value repeats depends on the name that carries it: `class` or `type`
-// take a few literals, `id` or `href` take data. A hit costs a third of the
-// escape, a miss several times it, since the lookup hashes the whole string. So
-// each name memoizes until it has shown too many distinct values, then stops for
+// take a few literals, `id` or `href` take data. A hit skips both escaping and
+// joining the fragment; a miss still hashes the whole string. Each name memoizes
+// until it has shown too many distinct values, then stops for
 // good and releases them. The total is capped too: names can come from data. A
 // long value is never kept: the caps count values, not the memory they hold.
 const ESCAPED_PER_NAME_MAX = 256;
@@ -378,20 +378,25 @@ const ESCAPED_TOTAL_MAX = 1024;
 const ESCAPED_LENGTH_MAX = 256;
 let escapedTotal = 0;
 
-function escapeRepeated(meta: AttrMeta, str: string): string {
+// `str` has already passed the element-specific URL decision, if any. Cache the
+// two spellings because a template hole is bare and the tree walk needs a space.
+function escapeRepeated(meta: AttrMeta, str: string, spaced: boolean): string {
   const memo = meta.escaped;
-  if (memo === null || str.length > ESCAPED_LENGTH_MAX) return escapeAttr(str);
+  const index = spaced ? 1 : 0;
+  if (memo === null || str.length > ESCAPED_LENGTH_MAX)
+    return (spaced ? meta.spaced : meta.bare) + escapeAttr(str) + '"';
   const cached = memo.get(str);
-  if (cached !== undefined) return cached;
-  const out = escapeAttr(str);
+  if (cached !== undefined) return cached[index];
+  const bare = meta.bare + escapeAttr(str) + '"';
+  const prefixed = " " + bare;
   if (memo.size < ESCAPED_PER_NAME_MAX && escapedTotal < ESCAPED_TOTAL_MAX) {
-    memo.set(str, out);
+    memo.set(str, [bare, prefixed]);
     escapedTotal++;
   } else {
     escapedTotal -= memo.size;
     meta.escaped = null;
   }
-  return out;
+  return spaced ? prefixed : bare;
 }
 
 // No dedicated branch for event handlers: a string serializes escaped, a
@@ -464,21 +469,20 @@ function attrFragment(
   key: string,
   meta: AttrMeta,
   value: unknown,
-  prefix: string,
+  prefix: " " | "",
   url: UrlCheck,
 ): string {
   const attrName = meta.name;
   const type = typeof value;
 
-  const opening =
-    prefix === " " ? meta.spaced : prefix === "" ? meta.bare : `${prefix}${attrName}="`;
-
   // Frequency order, from here down.
   if (type === "string") {
     let str = value as string;
     if (url !== NOT_URL && !isAllowedUrl(str, url)) str = "#blocked";
-    return opening + escapeRepeated(meta, str) + '"';
+    return escapeRepeated(meta, str, prefix === " ");
   }
+
+  const opening = prefix === " " ? meta.spaced : meta.bare;
 
   if (type === "boolean") {
     if (BOOLEAN_ATTRIBUTES.has(attrName)) return value ? `${prefix}${attrName}` : "";

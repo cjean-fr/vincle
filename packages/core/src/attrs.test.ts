@@ -876,3 +876,19 @@ test("a long value is escaped without being kept in memory", () => {
   expect(buildAttrs({ "data-long": long }, "p")).toBe(` data-long="${"&lt;".repeat(257)}"`);
   expect(attrMeta("data-long").escaped?.size).toBe(0);
 });
+
+test("memoized strings keep bare and spaced fragments separate, whichever fills the cache", () => {
+  const value = 'a<&"';
+  const suffix = '="a&lt;&amp;&quot;"';
+  for (const [key, spacedFirst] of [
+    ["data-bare-first", false],
+    ["data-spaced-first", true],
+  ] as const) {
+    const spaced = () => expect(buildAttrs({ [key]: value }, "div")).toBe(` ${key}${suffix}`);
+    const bare = () => expect(serializeAttr(key, value).value).toBe(`${key}${suffix}`);
+    (spacedFirst ? spaced : bare)();
+    (spacedFirst ? bare : spaced)();
+    bare();
+    spaced();
+  }
+});
