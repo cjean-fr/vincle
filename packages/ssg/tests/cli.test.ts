@@ -77,6 +77,20 @@ test("compiled CLI deploys the generated site to the configured target", async (
   expect(await readdir(path.join(root, "www"))).toEqual([]);
   expect((await command(["deploy"], root)).stdout).toMatch(/^www: 1 uploaded, 0 removed, 0 unch/m);
   expect(await readFile(path.join(root, "www/index.html"), "utf8")).toContain("CLI first");
+  expect(await readdir(path.join(root, "www"))).toEqual(["index.html"]);
+  expect((await command(["deploy"], root)).stdout).toMatch(/^www: 1 uploaded, 0 removed, 0 unch/m);
+  await writeFile(
+    path.join(root, "ssg.config.ts"),
+    'import {defineConfig} from "@vincle/ssg"; import {directory, incrementalState} from "@vincle/ssg/deploy"; export default defineConfig({assets:false, deploy: directory({path:"www"}), incrementalState: incrementalState.file({path:"private/state.json"})});',
+  );
+  const privateDir = path.join(root, "private");
+  await mkdir(privateDir);
+  expect((await command(["deploy", "--dry-run"], root)).stdout).toContain("+ index.html\nDry run");
+  expect(await readdir(privateDir)).toEqual([]);
+  expect((await command(["deploy"], root)).stdout).toMatch(/^www: 1 uploaded, 0 removed, 0 unch/m);
+  expect((await command(["deploy"], root)).stdout).toMatch(/^www: 0 uploaded, 0 removed, 1 unch/m);
+  expect(await readdir(privateDir)).toEqual(["state.json"]);
+  expect(await readdir(path.join(root, "www"))).toEqual(["index.html"]);
   expect((await command(["generate", "--force"], root)).stderr).toContain("only to ssg deploy");
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const)

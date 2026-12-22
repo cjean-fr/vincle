@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { incrementalState } from "../src/deploy.js";
 import { runDeploy } from "../src/deploy/run.js";
 import { sftpTarget } from "../src/deploy/sftp.js";
 
@@ -35,8 +36,9 @@ test.skipIf(!server || !Bun.which("sftp"))(
     await writeFile(path.join(out, "a/b/plain.html"), "plain");
     await writeFile(path.join(out, "index.html"), "one");
     const target = (directory: string) => sftpTarget("sftp://test", directory, ["-D", server!]);
+    const state = incrementalState.file({ path: path.join(root, "state.json") });
     const deploy = (directory = remote) =>
-      runDeploy(target(directory), out, { dryRun: false, force: false });
+      runDeploy(target(directory), out, { dryRun: false, force: false, incrementalState: state });
 
     expect((await deploy()).uploaded).toHaveLength(3);
     expect(await readFile(path.join(remote, odd), "utf8")).toBe("odd");
@@ -47,11 +49,7 @@ test.skipIf(!server || !Bun.which("sftp"))(
     // Already gone from the server: removing it again is not an error.
     await rm(path.join(remote, "a/b/plain.html"));
     expect(await deploy()).toMatchObject({ uploaded: ["index.html"], unchanged: 0 });
-    expect((await readdir(remote)).toSorted()).toEqual([
-      ".vincle-deploy.json",
-      "foreign.txt",
-      "index.html",
-    ]);
+    expect((await readdir(remote)).toSorted()).toEqual(["foreign.txt", "index.html"]);
     expect(await readFile(path.join(remote, "index.html"), "utf8")).toBe("two");
     await expect(deploy(path.join(root, "missing"))).rejects.toMatchObject({
       reason: "DEPLOY_FAILED",

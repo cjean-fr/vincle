@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Security**: `ssg deploy` no longer stores its deployment record with the published site. Existing `deploy` configurations send all files and leave obsolete files alone by default. Set `incrementalState` to private storage to skip unchanged files, remove obsolete files owned by the site and resume interrupted deployments. The built-in state stores are `incrementalState.file({ path })` for a file and `incrementalState.s3({ bucket, region, key })` for a private bucket. These can be used independently of the deployment target. To keep the 0.8.0 inventory, block public access to the old `.vincle-deploy.json`, copy it to the private location, verify with `ssg deploy --dry-run`, then remove the old copy. The upgrade never reads or removes the old copy on its own.
+
 ## 0.8.0 — 2026-12-22
 
 - **Security**: refuse JavaScript frontmatter (`---js`) in `.md` and `.mdx` pages with an `INVALID_METADATA` error. The block was evaluated at build time, so a Markdown file could run code. YAML and JSON frontmatter are unchanged.

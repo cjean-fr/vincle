@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { s3 } from "../src/deploy.js";
+import { incrementalState, s3 } from "../src/deploy.js";
 import { request } from "../src/deploy/http.js";
 import { runDeploy } from "../src/deploy/run.js";
+import { sftpTarget } from "../src/deploy/sftp.js";
 import { encodeKey, signedHeaders } from "../src/deploy/sigv4.js";
 
 const environment = { ...process.env };
@@ -80,20 +82,30 @@ test("objects carry their headers, and a header change sends them again", async 
       return new Response(null, { status: incoming.method === "DELETE" ? 204 : 200 });
     },
   });
-  const deploy = (cache?: string) =>
+  const storage = { region: "auto", endpoint: server.url.origin };
+  const deploy = (cache?: string, stateBucket = "private") =>
     runDeploy(
       s3({
         bucket: "site",
-        region: "auto",
-        endpoint: server.url.origin,
+        ...storage,
         prefix: "docs",
         cacheControl: (file) => (file.endsWith(".css") ? cache : undefined),
       }),
       out,
-      { dryRun: false, force: false },
+      {
+        dryRun: false,
+        force: false,
+        incrementalState: incrementalState.s3({
+          ...storage,
+          bucket: stateBucket,
+          key: "docs/deploy.json",
+        }),
+      },
     );
   await writeFile(path.join(out, "index.html"), "page");
   await writeFile(path.join(out, "é (1)'s.css"), "css");
+  await expect(deploy(undefined, "site")).rejects.toThrow("must use different S3 buckets");
+  expect(objects.size).toBe(0);
   expect((await deploy()).uploaded).toHaveLength(2);
   expect(objects.get("/site/docs/index.html")).toEqual({
     body: "page",
@@ -106,7 +118,7 @@ test("objects carry their headers, and a header change sends them again", async 
   await rm(path.join(out, "é (1)'s.css"));
   expect((await deploy()).removed).toEqual(["é (1)'s.css"]);
   expect([...objects.keys()].toSorted()).toEqual([
-    "/site/docs/.vincle-deploy.json",
+    "/private/docs/deploy.json",
     "/site/docs/index.html",
   ]);
 
@@ -134,3 +146,50 @@ test("busy services are retried, refusals are not", async () => {
   expect((await answer(500, 500, 500, 500, 200)).status).toBe(500);
   await expect(answer()).rejects.toThrow("offline");
 });
+
+const sftpServer = [
+  "/usr/lib/openssh/sftp-server",
+  "/usr/lib/ssh/sftp-server",
+  "/usr/libexec/openssh/sftp-server",
+  "/usr/libexec/sftp-server",
+].find((file) => existsSync(file));
+
+test.skipIf(!sftpServer || !Bun.which("sftp"))(
+  "uses SFTP for the site and S3 only for its private record",
+  async () => {
+    const files = path.join(out, "output");
+    const remote = path.join(out, "remote");
+    await mkdir(files);
+    await mkdir(remote);
+    await writeFile(path.join(files, "index.html"), "page");
+    let record: string | undefined;
+    const writes: string[] = [];
+    using server = Bun.serve({
+      port: 0,
+      async fetch(incoming) {
+        const key = new URL(incoming.url).pathname;
+        if (key !== "/state/site/deploy.json") return new Response(null, { status: 403 });
+        if (incoming.method === "GET") return new Response(record, { status: record ? 200 : 404 });
+        writes.push(key);
+        record = await incoming.text();
+        return new Response(null, { status: 200 });
+      },
+    });
+    const target = sftpTarget("sftp://test", remote, ["-D", sftpServer!]);
+    const state = incrementalState.s3({
+      bucket: "state",
+      region: "auto",
+      endpoint: server.url.origin,
+      key: "site/deploy.json",
+    });
+    const deploy = (dryRun: boolean) =>
+      runDeploy(target, files, { dryRun, force: false, incrementalState: state });
+    expect((await deploy(true)).uploaded).toEqual(["index.html"]);
+    expect(writes).toEqual([]);
+    expect(await readdir(remote)).toEqual([]);
+    expect((await deploy(false)).uploaded).toEqual(["index.html"]);
+    expect((await deploy(false)).unchanged).toBe(1);
+    expect(writes).toEqual(["/state/site/deploy.json", "/state/site/deploy.json"]);
+    expect(await readdir(remote)).toEqual(["index.html"]);
+  },
+);
