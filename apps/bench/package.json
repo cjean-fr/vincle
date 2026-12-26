@@ -16,7 +16,7 @@
     "bench:kitajs": "bun run src/kitajs-list.js"
   },
   "dependencies": {
-    "@kitajs/html": "^5.0.1",
+    "@kitajs/html": "^5.0.3",
     "@vincle/core": "workspace:*",
     "@vincle/flow": "workspace:*",
     "@vincle/precompile": "workspace:*"

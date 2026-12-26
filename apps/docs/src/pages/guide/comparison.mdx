@@ -115,13 +115,13 @@ pages per second; time per page derives from that rounded figure.
 
 <div data-benchmark-chart="throughput">
 
-| Renderer                  |    Pages/s | Time/page |
-| ------------------------- | ---------: | --------: |
-| `@kitajs/html`            | 3,107 ± 37 |  0.322 ms |
-| `@vincle/core`            | 1,755 ± 26 |  0.570 ms |
-| `preact-render-to-string` | 1,088 ± 15 |  0.919 ms |
-| `react-dom/server`        | 1,044 ± 18 |  0.958 ms |
-| `hono/jsx`                |   553 ± 13 |  1.807 ms |
+| Renderer                  |     Pages/s | Time/page |
+| ------------------------- | ----------: | --------: |
+| `@kitajs/html`            |  2,255 ± 66 |  0.443 ms |
+| `@vincle/core`            | 1,733 ± 112 |  0.577 ms |
+| `preact-render-to-string` |    953 ± 27 |  1.050 ms |
+| `react-dom/server`        |    798 ± 31 |  1.252 ms |
+| `hono/jsx`                |     525 ± 9 |  1.905 ms |
 
 </div>
 
@@ -143,9 +143,9 @@ is slower, and 1.50× means 50% higher throughput.
 
 | Case        | vs `@kitajs/html` |  vs `preact` |   vs `react` | vs `hono/jsx` |
 | ----------- | ----------------: | -----------: | -----------: | ------------: |
-| `text`      |      0.43× ± 0.01 | 1.42× ± 0.04 | 3.89× ± 0.24 |  5.08× ± 0.23 |
-| `stack`     |      0.54× ± 0.01 | 1.71× ± 0.11 | 1.71× ± 0.04 |  1.85× ± 0.05 |
-| `realworld` |      0.57× ± 0.01 | 1.61× ± 0.03 | 1.68× ± 0.03 |  3.17× ± 0.07 |
+| `text`      |      0.46× ± 0.01 | 1.60× ± 0.06 | 5.21× ± 0.31 |  6.20× ± 0.52 |
+| `stack`     |      0.42× ± 0.01 | 1.79× ± 0.17 | 1.98× ± 0.15 |  1.72× ± 0.09 |
+| `realworld` |      0.77× ± 0.06 | 1.82× ± 0.11 | 2.17× ± 0.09 |  3.30× ± 0.20 |
 
 </div>
 
@@ -161,7 +161,7 @@ created before timing.
 
 <div data-benchmark-snapshot="tree">
 
-Tree-rendering snapshot: linux (AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics, 16 vCPU, 27 GiB RAM, x64), Bun 1.5.0, 8 fresh processes per workload. Packages: `@vincle/core` 0.11.0, `@kitajs/html` 5.0.0-next.5, `preact` 11.3.0, `preact-render-to-string` 6.8.4, `react` 19.3.1, `react-dom` 19.3.1, `hono` 5.0.3.
+Tree-rendering snapshot: linux (Intel(R) Xeon(R) Processor, 2 vCPU, 2 GiB RAM, x64), Bun 1.5.0, 8 fresh processes per workload. Packages: `@vincle/core` 0.11.1, `@kitajs/html` 5.0.3, `preact` 11.3.0, `preact-render-to-string` 6.8.4, `react` 19.3.1, `react-dom` 19.3.1, `hono` 5.0.5.
 
 </div>
 
@@ -186,16 +186,16 @@ The timings are in microseconds (µs) for both runtimes. **Lower is better.**
 
 | Renderer                      |      Bun |     Node | Output    |
 | ----------------------------- | -------: | -------: | --------- |
-| `@vincle/core` (precompile)   |  7.20 µs |  9.36 µs | Escaped   |
-| `@kitajs/html` (`escapeHtml`) | 12.72 µs | 16.78 µs | Escaped   |
-| `@kitajs/html` (`safe`)       | 16.94 µs | 18.05 µs | Escaped   |
-| `@kitajs/html` (default)      |  9.57 µs |  8.35 µs | Unescaped |
+| `@vincle/core` (precompile)   |  7.17 µs | 15.35 µs | Escaped   |
+| `@kitajs/html` (`escapeHtml`) | 15.16 µs | 22.62 µs | Escaped   |
+| `@kitajs/html` (`safe`)       | 20.10 µs | 22.75 µs | Escaped   |
+| `@kitajs/html` (default)      | 11.34 µs | 11.11 µs | Unescaped |
 
 </div>
 
 <div data-benchmark-snapshot="precompile">
 
-Precompiled list snapshot: linux (AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics, 16 vCPU, 27 GiB RAM, x64), Bun 1.5.0, Node 26.15.1. Packages: `@vincle/core` 0.11.0 and `@kitajs/html` 5.0.0-next.5. Each figure is the median of 7 fresh processes per renderer. Escaped output: 6,302 bytes; unescaped output: 5,602 bytes.
+Precompiled list snapshot: linux (Intel(R) Xeon(R) Processor, 2 vCPU, 2 GiB RAM, x64), Bun 1.5.0, Node 22.24.0. Packages: `@vincle/core` 0.11.1 and `@kitajs/html` 5.0.3. Each figure is the median of 7 fresh processes per renderer. Escaped output: 6,302 bytes; unescaped output: 5,602 bytes.
 
 </div>
 

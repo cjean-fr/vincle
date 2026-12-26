@@ -60,7 +60,7 @@
   "dependencies": {
     "@vincle/core": "workspace:^",
     "entities": "^8.1.0",
-    "magic-string": "^1.5.1",
+    "magic-string": "^1.5.3",
     "oxc-parser": "catalog:"
   },
   "devDependencies": {
