@@ -1047,10 +1047,16 @@ function emitAttribute(
     return;
   }
 
-  // key/ref: routed to the runtime even when static, matching Deno's precompile
-  // (verified against 2.9.2): the runtime's own policy (vincle drops both)
-  // decides the output, so the transform never duplicates the drop-list.
-  if ((rawName === "key" || rawName === "ref") && (init === null || init.type === "Literal")) {
+  // key/ref/defaultValue: routed to the runtime even when static, matching
+  // Deno's precompile for key/ref (verified against 2.9.2): the runtime's own
+  // policy (vincle drops all three — `defaultValue` is a React-only prop, not
+  // an HTML attribute) decides the output, so the transform never duplicates
+  // the drop-list. Inlined here, a static `defaultValue="1"` would reach the
+  // page as `defaultvalue="1"`.
+  if (
+    (rawName === "key" || rawName === "ref" || rawName === "defaultValue") &&
+    (init === null || init.type === "Literal")
+  ) {
     const valueText = init === null ? "true" : JSON.stringify(decodeJsxEntities(init.value));
     if (planEnabled(ctx)) {
       out.hole(valueText, false, "a", rawName);

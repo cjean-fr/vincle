@@ -548,7 +548,19 @@ export function serializeAttr(key: string, value: unknown): RawString {
  */
 function soloFragment(key: string, meta: AttrMeta, value: unknown): string {
   if (value === null || value === undefined) return "";
-  if (key === "children" || key === "key" || key === "ref" || key === "dangerouslySetInnerHTML")
+  // `defaultValue` is a React-only prop, like `ref`: no HTML attribute bears
+  // that name, and a static render has no uncontrolled state for it to seed.
+  // Dropped, not converted to `value` — the author writes `value` for that,
+  // and `@vincle/no-default-value` says so at author time. Judged by the
+  // resolved name too: the precompile transform hands this serializer the
+  // HTML name (`defaultvalue`), the runtime path the authored one.
+  if (
+    key === "children" ||
+    key === "key" ||
+    key === "ref" ||
+    key === "dangerouslySetInnerHTML" ||
+    meta.name === "defaultvalue"
+  )
     return "";
   // The validity gate matters here as much as in the batch path: a name reaching
   // a runtime helper may be caller-controlled (spread, computed key), not
@@ -593,7 +605,13 @@ export class ElementAttr {
  */
 export function serializePlanAttr(meta: AttrMeta, value: unknown, urlList = false): string {
   if (value === null || value === undefined) return "";
-  if (meta.name === "children" || meta.name === "key" || meta.name === "ref") return "";
+  if (
+    meta.name === "children" ||
+    meta.name === "key" ||
+    meta.name === "ref" ||
+    meta.name === "defaultvalue"
+  )
+    return "";
   if (!meta.valid) return "";
   return attrFragment(
     meta.name,
@@ -640,6 +658,8 @@ export function buildAttrs(attrs: Record<string, unknown>, tag: string): string 
       continue;
     const meta = attrMeta(key);
     const attrName = meta.name;
+    // React-only prop, dropped like `ref` (see `soloFragment`).
+    if (attrName === "defaultvalue") continue;
     // `Object.hasOwn`, not `in`: `in` traverses the prototype, so an attribute
     // resolving to an `Object.prototype` key (`<div Constructor="x" />`) is
     // dropped instead of falling back to the native one already present.

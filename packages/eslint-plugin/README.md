@@ -26,7 +26,7 @@ export default [vincle.configs.recommended];
 ## Rules
 
 Rule names use the `@vincle/` prefix. All are enabled as errors by the
-recommended config, except `no-unsafe-event-handlers` (warning).
+recommended config, except `no-unsafe-event-handlers` and `no-default-value` (warnings).
 
 | Rule                         | Checks                                                     |
 | ---------------------------- | ---------------------------------------------------------- |
@@ -37,6 +37,7 @@ recommended config, except `no-unsafe-event-handlers` (warning).
 | `no-context`                 | React context                                              |
 | `no-ambiguous-html-children` | Children plus `dangerouslySetInnerHTML` on a component     |
 | `no-refs`                    | React refs                                                 |
+| `no-default-value`           | React-only `defaultValue` prop, dropped in static rendering |
 | `no-suspense-rid`            | Ignored kitajs `rid` prop on `<Suspense>`                  |
 | `no-global-jsx-namespace`    | Global JSX types instead of Vincle types                   |
 

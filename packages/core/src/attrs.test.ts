@@ -79,6 +79,10 @@ describe("serializeAttr: the value taxonomy", () => {
     ["children", "x", ""],
     ["key", "x", ""],
     ["ref", "x", ""],
+    // React-only prop: dropped, not converted to `value`, under either the
+    // authored name or the resolved one the precompile transform passes.
+    ["defaultValue", "1", ""],
+    ["defaultvalue", "1", ""],
     ["dangerouslySetInnerHTML", "x", ""],
     ['x"><script>alert(1)</script>', "y", ""],
     ["a b", "y", ""],
@@ -137,6 +141,10 @@ describe("buildAttrs URL safety", () => {
   test("className is resolved before URL check", () => {
     const r = buildAttrs({ className: "foo" }, "div");
     expect(r).toContain('class="foo"');
+  });
+
+  test("defaultValue and ref are dropped, not rendered", () => {
+    expect(buildAttrs({ defaultValue: "1", ref: "r", title: "ok" }, "input")).toBe(' title="ok"');
   });
 
   test("blocks vbscript: href", () => {

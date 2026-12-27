@@ -1651,19 +1651,20 @@ describe("precompileTransform", () => {
       expect(emitted()).toContain('<div ${jsxAttr("title", t)}>');
     });
 
-    it("routes static key/ref through jsxAttr so the runtime drops them, like Deno and the classic path", async () => {
+    it("routes static key/ref/defaultValue through jsxAttr so the runtime drops them", async () => {
       const outputPath = join(TMP, `output-${Math.random().toString(36).slice(2)}.ts`);
-      const code = `export const x = <div key="k1" ref="r1" title="ok">hi</div>;`;
+      const code = `export const x = <input key="k1" ref="r1" defaultValue="1" title="ok" />`;
       const result = precompileTransform(code, "/src/app.tsx", {
         runtimeSource: RT,
       });
       expect(result!.code).toContain('jsxAttr("key", "k1")');
       expect(result!.code).toContain('jsxAttr("ref", "r1")');
+      expect(result!.code).toContain('jsxAttr("defaultValue", "1")');
       writeFileSync(outputPath, result!.code);
       const mod = (await import(outputPath)) as { x: { value: string } };
       // The template has Deno's shape: a space per hole in the static text,
       // and `@vincle/core` takes back the ones its dropped attributes left.
-      expect(mod.x.value).toBe('<div title="ok">hi</div>');
+      expect(mod.x.value).toBe('<input title="ok">');
     });
 
     it("wraps a precompiled child of a component in a JSX expression container (regression: literal JSXText)", async () => {
