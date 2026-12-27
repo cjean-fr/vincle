@@ -1039,14 +1039,18 @@ function emitAttribute(
     return;
   }
 
-  // key/ref/defaultValue: routed to the runtime even when static, matching
-  // Deno's precompile for key/ref (verified against 2.9.2): the runtime's own
-  // policy (vincle drops all three — `defaultValue` is a React-only prop, not
-  // an HTML attribute) decides the output, so the transform never duplicates
-  // the drop-list. Inlined here, a static `defaultValue="1"` would reach the
-  // page as `defaultvalue="1"`.
+  // key/ref/defaultValue/defaultChecked: routed to the runtime even when
+  // static, matching Deno's precompile for key/ref (verified against 2.9.2):
+  // the runtime's own policy (vincle drops all four — the `default*` pair are
+  // React-only props, not HTML attributes) decides the output, so the
+  // transform never duplicates the drop-list. Inlined here, a static
+  // `defaultValue="1"` would reach the page as `defaultvalue="1"`, and a bare
+  // `defaultChecked` as `defaultchecked="true"`.
   if (
-    (rawName === "key" || rawName === "ref" || rawName === "defaultValue") &&
+    (rawName === "key" ||
+      rawName === "ref" ||
+      rawName === "defaultValue" ||
+      rawName === "defaultChecked") &&
     (init === null || init.type === "Literal")
   ) {
     const valueText = init === null ? "true" : JSON.stringify(decodeJsxEntities(init.value));

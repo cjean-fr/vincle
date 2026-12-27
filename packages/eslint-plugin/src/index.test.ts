@@ -12,11 +12,12 @@ describe("plugin index", () => {
     expect(typeof plugin).toBe("object");
   });
 
-  it("has all 10 rules", () => {
+  it("has all 11 rules", () => {
     const ruleNames = Object.keys(rules).toSorted();
     expect(ruleNames).toEqual([
       "no-ambiguous-html-children",
       "no-context",
+      "no-default-checked",
       "no-default-value",
       "no-global-jsx-namespace",
       "no-javascript-urls",
@@ -53,7 +54,7 @@ describe("plugin index", () => {
     expect(recommended).toBeDefined();
   });
 
-  it("recommended config has all 10 rules with correct severities", () => {
+  it("recommended config has all 11 rules with correct severities", () => {
     expect(recommended.rules).toEqual({
       "@vincle/no-react-imports": "error",
       "@vincle/no-react-hooks": "error",
@@ -63,6 +64,7 @@ describe("plugin index", () => {
       "@vincle/no-ambiguous-html-children": "error",
       "@vincle/no-refs": "error",
       "@vincle/no-default-value": "warn",
+      "@vincle/no-default-checked": "warn",
       "@vincle/no-suspense-rid": "error",
       "@vincle/no-global-jsx-namespace": "error",
     });

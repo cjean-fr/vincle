@@ -9,6 +9,7 @@ import {
   isValidAttrName,
   resolveAttrName,
   serializeAttr,
+  serializePlanAttr,
 } from "./attrs.js";
 import { valueToText } from "./escape.js";
 import { jsx } from "./jsx-runtime.js";
@@ -83,6 +84,8 @@ describe("serializeAttr: the value taxonomy", () => {
     // authored name or the resolved one the precompile transform passes.
     ["defaultValue", "1", ""],
     ["defaultvalue", "1", ""],
+    ["defaultChecked", true, ""],
+    ["defaultchecked", true, ""],
     ["dangerouslySetInnerHTML", "x", ""],
     ['x"><script>alert(1)</script>', "y", ""],
     ["a b", "y", ""],
@@ -143,8 +146,13 @@ describe("buildAttrs URL safety", () => {
     expect(r).toContain('class="foo"');
   });
 
-  test("defaultValue and ref are dropped, not rendered", () => {
-    expect(buildAttrs({ defaultValue: "1", ref: "r", title: "ok" }, "input")).toBe(' title="ok"');
+  test("defaultValue, defaultChecked and ref are dropped, not rendered", () => {
+    expect(
+      buildAttrs({ defaultValue: "1", defaultChecked: true, ref: "r", title: "ok" }, "input"),
+    ).toBe(' title="ok"');
+    // The plan serializer judges by the resolved name the transform emitted.
+    expect(serializePlanAttr(attrMeta("defaultChecked"), true)).toBe("");
+    expect(serializePlanAttr(attrMeta("defaultValue"), "1")).toBe("");
   });
 
   test("blocks vbscript: href", () => {

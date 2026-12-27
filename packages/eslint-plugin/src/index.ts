@@ -1,5 +1,6 @@
 import { noAmbiguousHtmlChildren } from "./rules/no-ambiguous-html-children.js";
 import { noContext } from "./rules/no-context.js";
+import { noDefaultChecked } from "./rules/no-default-checked.js";
 import { noDefaultValue } from "./rules/no-default-value.js";
 import { noGlobalJsxNamespace } from "./rules/no-global-jsx-namespace.js";
 import { noJavascriptUrls } from "./rules/no-javascript-urls.js";
@@ -18,6 +19,7 @@ const rules = {
   "no-ambiguous-html-children": noAmbiguousHtmlChildren,
   "no-refs": noRefs,
   "no-default-value": noDefaultValue,
+  "no-default-checked": noDefaultChecked,
   "no-suspense-rid": noSuspenseRid,
   "no-global-jsx-namespace": noGlobalJsxNamespace,
 };
@@ -59,6 +61,7 @@ const configs = {
       // A warning, not an error: the prop is dropped, so the page renders,
       // just without the initial value its author expected.
       [`${PREFIX}/no-default-value`]: "warn",
+      [`${PREFIX}/no-default-checked`]: "warn",
       [`${PREFIX}/no-suspense-rid`]: "error",
       [`${PREFIX}/no-global-jsx-namespace`]: "error",
     },

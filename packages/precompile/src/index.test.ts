@@ -1658,15 +1658,16 @@ describe("precompileTransform", () => {
       expect(emitted()).toContain('<div ${jsxAttr("title", t)}>');
     });
 
-    it("routes static key/ref/defaultValue through jsxAttr so the runtime drops them", async () => {
+    it("routes static key/ref/defaultValue/defaultChecked through jsxAttr so the runtime drops them", async () => {
       const outputPath = join(TMP, `output-${Math.random().toString(36).slice(2)}.ts`);
-      const code = `export const x = <input key="k1" ref="r1" defaultValue="1" title="ok" />`;
+      const code = `export const x = <input key="k1" ref="r1" defaultValue="1" defaultChecked title="ok" />`;
       const result = precompileTransform(code, "/src/app.tsx", {
         runtimeSource: RT,
       });
       expect(result!.code).toContain('jsxAttr("key", "k1")');
       expect(result!.code).toContain('jsxAttr("ref", "r1")');
       expect(result!.code).toContain('jsxAttr("defaultValue", "1")');
+      expect(result!.code).toContain('jsxAttr("defaultChecked", true)');
       writeFileSync(outputPath, result!.code);
       const mod = (await import(outputPath)) as { x: { value: string } };
       // The template has Deno's shape: a space per hole in the static text,
