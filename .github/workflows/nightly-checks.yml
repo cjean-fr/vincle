@@ -189,19 +189,26 @@ jobs:
               });
             }
 
-      - name: Fuzz — open / update issue on failure
-        if: needs.fuzz.result == 'failure'
+      - name: Fuzz — open / update issue on failure or cancellation
+        if: needs.fuzz.result == 'failure' || needs.fuzz.result == 'cancelled'
         uses: actions/github-script@v9
+        env:
+          FUZZ_RESULT: ${{ needs.fuzz.result }}
         with:
           script: |
             const offset = process.env.VINCLE_FUZZ_OFFSET;
-            const title = `Fuzz regression — seed window after ${offset}`;
+            const cancelled = process.env.FUZZ_RESULT === "cancelled";
+            const outcome = cancelled ? "was cancelled" : "failed";
+            const title = `Nightly fuzz — seed window after ${offset}`;
+            const previousTitle = `Fuzz regression — seed window after ${offset}`;
             const body  = [
-              `Nightly fuzz #${context.runNumber} failed with seed window offset **${offset}** (${context.eventName}#${context.runId}).`,
+              `Nightly fuzz #${context.runNumber} ${outcome} with seed window offset **${offset}** (${context.eventName}#${context.runId}).`,
               `Run: https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
               "",
               "### What it means",
-              "The differential fuzz mutation run failed. Inspect the linked run and uploaded reports for the failing test or infrastructure error.",
+              cancelled
+                ? "The differential fuzz job was cancelled before it could give a verdict. Check the linked job for cancellation or timeout details. Reports may not have been uploaded."
+                : "The differential fuzz mutation run failed. Inspect the linked run and any uploaded reports for the failing test or infrastructure error.",
               "",
               "### Reproduce locally",
               "```bash",
@@ -216,12 +223,13 @@ jobs:
               labels:     "nightly-fuzz",
             });
 
-            const existing = issues.find(i => i.title === title);
+            const existing = issues.find(i => i.title === title || i.title === previousTitle);
             if (existing) {
               await github.rest.issues.update({
                 owner:        context.repo.owner,
                 repo:         context.repo.repo,
                 issue_number: existing.number,
+                title,
                 body,
               });
             } else {

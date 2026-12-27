@@ -72,7 +72,12 @@ test("a failed fuzz job reaches triage with the same seed window and a usable re
     "always()",
   );
   const notification = triage.steps.find((step: any) => step.name.startsWith("Fuzz —"));
-  expect(notification.if).toBe("needs.fuzz.result == 'failure'");
+  // A cancelled fuzz job is not a failure, but it must still be reported:
+  // the 24 and 26 Dec runs were cancelled by a 45-minute timeout and went
+  // unreported, so the step has to cover both verdicts.
+  expect(notification.if).toBe(
+    "needs.fuzz.result == 'failure' || needs.fuzz.result == 'cancelled'",
+  );
   const created: any[] = [];
   const github = {
     rest: {
@@ -103,9 +108,18 @@ test("a failed fuzz job reaches triage with the same seed window and a usable re
   await execute(github, context, { env });
   expect(created).toHaveLength(1);
   expect(created[0].title).toContain("seed window after 20000000000");
+  expect(created[0].body).toContain("failed with seed window offset");
   expect(created[0].body).toContain(
     "VINCLE_FUZZ_OFFSET=20000000000 bun run --filter=@vincle/core mutation:fuzz",
   );
+
+  // The same step, with a cancelled fuzz job: it must still open the report,
+  // and say the job was cancelled rather than failed.
+  created.length = 0;
+  await execute(github, context, { env: { ...env, FUZZ_RESULT: "cancelled" } });
+  expect(created).toHaveLength(1);
+  expect(created[0].title).toContain("seed window after 20000000000");
+  expect(created[0].body).toContain("was cancelled with seed window offset");
 
   // Exercise the initial mutation test run with a realistic run ID. Treating it
   // as a seed count exceeds Array.from's length limit before any test runs.
