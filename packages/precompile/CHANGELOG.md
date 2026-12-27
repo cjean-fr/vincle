@@ -1,5 +1,9 @@
 # @vincle/precompile
 
+## Unreleased
+
+- Fold a static style object with a number to what the runtime renders, with React's implicit `px`: `style={{ fontSize: 12 }}` inlines `font-size:12px`. The fold goes through the core's own serializer, so the build-time bytes and the runtime bytes stay identical.
+
 ## 0.11.0 — 2026-12-22
 
 - Compile eligible JSX to hoisted plans with hole kinds known at build time: descriptor plans, fused `.map` children, module-level components with destructured props, trusted HTML, animation URL lists and spread plans. Literal text and attribute expressions, conditional literal branches, class arrays, static style objects and hole-less local components are folded at build time. Unproven usages keep `jsx()`.

@@ -568,6 +568,33 @@ describe("buildAttrs style", () => {
   test("custom properties survive", () => {
     expect(buildAttrs({ style: { "--brand": "#0af" } }, "div")).toBe(' style="--brand:#0af"');
   });
+
+  // A number on a length property is a length. `font-size:12` is invalid CSS
+  // and a browser drops the declaration without a word, so `{{ fontSize: 12 }}`
+  // silently styled nothing. React appends `px`; a style object is what a React
+  // user carries over unchanged, so this does what React does.
+  test("a number on a length property renders in px, as React does", () => {
+    expect(buildAttrs({ style: { fontSize: 12 } }, "div")).toBe(' style="font-size:12px"');
+    expect(buildAttrs({ style: { marginTop: -4, paddingLeft: 0.5 } }, "div")).toBe(
+      ' style="margin-top:-4px;padding-left:0.5px"',
+    );
+  });
+
+  // The exceptions are React's own, including the ones its list gets wrong on
+  // purpose: `WebkitLineClamp` is listed, `msLineHeight` is not.
+  test("React's unitless properties and zero keep the number bare", () => {
+    expect(
+      buildAttrs({ style: { opacity: 0.5, lineHeight: 1.5, zIndex: 3, flexGrow: 2 } }, "div"),
+    ).toBe(' style="opacity:0.5;line-height:1.5;z-index:3;flex-grow:2"');
+    expect(buildAttrs({ style: { WebkitLineClamp: 3, msFlexPositive: 2 } }, "div")).toBe(
+      ' style="-webkit-line-clamp:3;-ms-flex-positive:2"',
+    );
+    expect(buildAttrs({ style: { msLineHeight: 2 } }, "div")).toBe(' style="-ms-line-height:2px"');
+    expect(buildAttrs({ style: { margin: 0, width: 0 } }, "div")).toBe(' style="margin:0;width:0"');
+    // A custom property holds the caller's value: only the caller knows whether
+    // it is a length.
+    expect(buildAttrs({ style: { "--gap": 3 } }, "div")).toBe(' style="--gap:3"');
+  });
 });
 
 // ── Attribute name resolution ──────────────────────────────────────────────

@@ -114,6 +114,13 @@ emitted as written. An object is data: names carrying CSS syntax are dropped
 and values are CSS-escaped, so a value cannot add a declaration. See the
 [security model](/guide/security).
 
+A number follows React, because a style object is the part of a React component
+that moves over unchanged: on a property that takes a length it is in `px`
+(`fontSize: 12` renders `font-size:12px`), while the properties CSS treats as
+plain numbers (`opacity`, `lineHeight`, `zIndex`, `flexGrow`, …), `0`, and a
+custom property (`--gap`) keep the number as given. Without the `px`,
+`font-size:12` is invalid CSS that a browser drops without a word.
+
 ## Event handlers
 
 A function has no HTML form, and there is no client runtime to attach it to:

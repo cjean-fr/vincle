@@ -1,5 +1,11 @@
 # @vincle/core
 
+## Unreleased
+
+### Changed
+
+- Render a number in a `style` object as React does: `px` is appended on every property that takes a length, while React's own unitless properties, `0` and custom properties keep the bare number. `style={{ fontSize: 12 }}` used to render `font-size:12`, which is invalid CSS that a browser drops without a word. Output changes for those style objects, on the tree walk and in a precompiled build's build-time fold alike.
+
 ## 0.11.1 — 2026-12-22
 
 ### Changed

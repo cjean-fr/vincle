@@ -774,6 +774,24 @@ const RE_STYLE_VALUE_CONTROLS = /\p{Cc}/u;
 const RE_STYLE_VALUE_ESCAPE = /[\\;]/g;
 
 /**
+ * React's `unitlessNumbers`, verbatim: the properties whose number is already a
+ * plain CSS number, so React's implicit `px` must not be appended.
+ *
+ * Copied rather than derived, quirks included (`WebKitBoxFlexGroup` with a
+ * capital K, `msZoom`, `msFlex`): a style object is the one piece of a React
+ * component that moves over unchanged, so the answer has to be React's, not a
+ * tidier one that renders `-webkit-box-flex-group:2px`. The prefixed names are
+ * spelled out for the same reason: React lists them instead of building the
+ * cross product of three prefixes, so `WebkitLineClamp` is unitless and
+ * `msLineHeight` is not.
+ */
+const UNITLESS_STYLE_PROPS = new Set(
+  "animationIterationCount aspectRatio borderImageOutset borderImageSlice borderImageWidth boxFlex boxFlexGroup boxOrdinalGroup columnCount columns flex flexGrow flexPositive flexShrink flexNegative flexOrder gridArea gridRow gridRowEnd gridRowSpan gridRowStart gridColumn gridColumnEnd gridColumnSpan gridColumnStart fontWeight lineClamp lineHeight opacity order orphans scale tabSize widows zIndex zoom fillOpacity floodOpacity stopOpacity strokeDasharray strokeDashoffset strokeMiterlimit strokeOpacity strokeWidth MozAnimationIterationCount MozBoxFlex MozBoxFlexGroup MozLineClamp msAnimationIterationCount msFlex msZoom msFlexGrow msFlexNegative msFlexOrder msFlexPositive msFlexShrink msGridColumn msGridColumnSpan msGridRow msGridRowSpan WebkitAnimationIterationCount WebkitBoxFlex WebKitBoxFlexGroup WebkitBoxOrdinalGroup WebkitColumnCount WebkitColumns WebkitFlex WebkitFlexGrow WebkitFlexPositive WebkitFlexShrink WebkitLineClamp".split(
+    " ",
+  ),
+);
+
+/**
  * A style property name, kebab-cased: with the one vendor prefix `camelToKebab`
  * cannot reach: `ms` is the only one spelled lowercase, so `msFlexAlign` kebabs to
  * `ms-flex-align` and needs the leading hyphen back. Same rule as React's
@@ -792,6 +810,26 @@ function styleProp(key: string): string | null {
   return prop;
 }
 
+/**
+ * One declaration's value, with React's implicit `px`.
+ *
+ * `style={{ fontSize: 12 }}` used to render `font-size:12`, which no browser
+ * applies: a number with no unit is invalid CSS, and it fails without a word.
+ * React appends `px` to a number on every property but three cases: the
+ * property is unitless (see above), the value is `0`, which is valid without a
+ * unit, or the name is a custom property (`--gap: 3` is the caller's own value,
+ * not a length). Following React rather than CSS is the point: this is where a
+ * React user's code is expected to behave the same.
+ *
+ * Only a number pays for the lookup: a string value is its own CSS, and a
+ * number that is not a number renders as React renders it (`NaNpx`).
+ */
+function styleValue(key: string, value: string | number): string {
+  if (typeof value !== "number" || value === 0) return String(value);
+  if (key.startsWith("--") || UNITLESS_STYLE_PROPS.has(key)) return String(value);
+  return value + "px";
+}
+
 function styleToString(obj: Record<string, string | number | null | undefined>): string {
   let out = "";
   for (const key in obj) {
@@ -800,7 +838,7 @@ function styleToString(obj: Record<string, string | number | null | undefined>):
     if (value === null || value === undefined) continue;
     const prop = styleProp(key);
     if (prop === null) continue;
-    const str = typeof value === "string" ? value : String(value);
+    const str = styleValue(key, value);
     if (RE_UNSAFE_STYLE_VALUE.test(str)) {
       if (RE_STYLE_VALUE_CONTROLS.test(str)) continue;
       if (out) out += ";";

@@ -484,6 +484,12 @@ describe("precompileTransform", () => {
       expect(out).not.toContain("vinclePlan0(42");
     });
 
+    it("folds a static style with a number to the px the runtime writes", () => {
+      const out = transformPlan(`const a = <div style={{ fontSize: 12, opacity: 0.5 }} />;`);
+      expect(out).toContain("font-size:12px");
+      expect(out).toContain("opacity:0.5");
+    });
+
     it("folds a static local component usage to jsxStatic", () => {
       const out = transformPlan(
         `function Badge() { return <span class="badge">new</span>; } const a = <div><Badge /></div>;`,
