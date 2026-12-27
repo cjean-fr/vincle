@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  compileRawtextRule,
   escapeContent,
   escapeAttr,
   escapeRawTagContent,
@@ -94,6 +95,24 @@ describe("escapeAttr", () => {
 });
 
 // ── escapeRawTagContent ───────────────────────────────────────────────────
+
+describe("compileRawtextRule", () => {
+  test("compiles valid detection and scan patterns", () => {
+    const rule = compileRawtextRule("script", "</?script", "\\u003c");
+    expect(rule.detect.test("</SCRIPT>")).toBe(true);
+    expect(rule.scan.global).toBe(true);
+    expect(rule.scan.exec("</SCRIPT>")?.[0]).toBe("</SCRIPT");
+    expect(rule.escape).toBe("\\u003c");
+  });
+
+  test("rejects a missing or empty pattern before scanning", () => {
+    for (const pattern of [undefined, ""]) {
+      expect(() => compileRawtextRule("script", pattern, "\\u003c")).toThrow(
+        "Missing or empty rawtext pattern for script",
+      );
+    }
+  });
+});
 
 describe("escapeRawTagContent", () => {
   test("passthrough for clean script content", () => {

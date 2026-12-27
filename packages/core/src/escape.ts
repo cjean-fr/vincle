@@ -97,13 +97,24 @@ interface RawtextRule {
   readonly escape: string;
 }
 
-const RAWTEXT_RULES = new Map<string, RawtextRule>();
-for (const [tag, { pattern, escape }] of Object.entries(RAWTEXT_LANG)) {
-  RAWTEXT_RULES.set(tag, {
+/** @internal Compile a rawtext rule once, before any scanner can use it. */
+export function compileRawtextRule(
+  tag: string,
+  pattern: string | undefined,
+  escape: string,
+): RawtextRule {
+  // An empty or missing pattern matches without advancing a global scan.
+  if (!pattern) throw new Error(`Missing or empty rawtext pattern for ${tag}`);
+  return {
     detect: new RegExp(pattern, "i"),
     scan: new RegExp(pattern, "gi"),
     escape,
-  });
+  };
+}
+
+const RAWTEXT_RULES = new Map<string, RawtextRule>();
+for (const [tag, { pattern, escape }] of Object.entries(RAWTEXT_LANG)) {
+  RAWTEXT_RULES.set(tag, compileRawtextRule(tag, pattern, escape));
 }
 
 // HTML5 only requires escaping & and " inside a double-quoted attribute; < is
