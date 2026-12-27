@@ -62,6 +62,24 @@ for (const fixture of ["", "edge-"]) {
         },
       },
     );
+    // One deliberate divergence from the oracle: Deno right-trims a lone
+    // text child (`<Card> </Card>` reaches the component as ""), we keep the
+    // space, as the runtime path does. Named and counted here so the gap
+    // cannot widen silently.
+    let adjusted = 0;
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) return value.forEach(walk);
+      if (value === null || typeof value !== "object") return;
+      const record = value as Record<string, unknown>;
+      const props = record["props"] as Record<string, unknown> | undefined;
+      if (record["tag"] === "Card" && props?.["children"] === "") {
+        props["children"] = " ";
+        adjusted++;
+      }
+      Object.values(record).forEach(walk);
+    };
+    walk(expected);
+    expect(adjusted).toBe(fixture === "edge-" ? 1 : 0);
     expect(output).toEqual(expected);
   });
 }

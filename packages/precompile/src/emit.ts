@@ -411,7 +411,6 @@ function callChildren(children: JSXChild[], ctx: TransformContext): string | und
     const child = children[0]!;
     if (child.type === "JSXText") {
       const text = collapseJsxWhitespace(child.value);
-      if (ctx.compatibility) return JSON.stringify(decodeJsxEntities(text.trimEnd()));
       return text === "" ? undefined : JSON.stringify(decodeJsxEntities(text));
     }
     if (child.type === "JSXExpressionContainer") {
@@ -514,14 +513,7 @@ function transformElement(node: JSXElement, ctx: TransformContext): string {
   // A void element that got here has no content: `isEligibleElement` declines
   // the ones that do, so there is nothing to skip and no closing tag to write.
   if (!isVoidElement(tag)) {
-    emitChildren(
-      node.children,
-      out,
-      ctx,
-      rawtextTagOf(tag, false, ctx),
-      ctx.compatibility,
-      foreignAfter(tag, false),
-    );
+    emitChildren(node.children, out, ctx, rawtextTagOf(tag, false, ctx), foreignAfter(tag, false));
     if (rawtextTagOf(tag, false, ctx)) out.endRawText(ctx);
     out.static(`</${tag}>`);
   }
@@ -1217,8 +1209,6 @@ function emitStaticAttr(
   }
 }
 
-const RE_TRAILING_SPACE = /\s+$/;
-
 /**
  * The two names Deno's table resolves differently, compatibility only,
  * measured against 2.9.2 and 2.9.6.
@@ -1277,26 +1267,20 @@ const COMPAT_INLINED_BOOLEAN_ATTRS = new Set([
 ]);
 
 /**
- * `trimTrailingText`: right-trim the text that ends this element, the way
- * Deno's precompile does: `<span>a </span>` becomes `<span>a</span>`.
- *
- * Only in compatibility mode, and it is not a formatting detail: the space is
- * one an HTML parser renders, so `<span>a </span><span>b</span>` reads "ab"
- * there. Deno's own `jsx: "react-jsx"` keeps it, and so does vincle mode
- * here, which follows the JSX rule the runtime path also applies.
- *
- * Only a text node in last position triggers it. A trailing element, an
- * expression or a fragment does not: measured against Deno 2.9.2 and 2.9.6.
+ * Trailing text is kept, in both modes: `<span>a </span>` stays
+ * `<span>a </span>`, because the space is one an HTML parser renders, so
+ * `<span>a </span><span>b</span>` reads "a b". Deno's precompile right-trims
+ * it (measured against 2.9.2 and 2.9.6); that defect is not reproduced here —
+ * a precompiled page must render the same bytes as the runtime path, and the
+ * JSX rule both follow keeps a same-line trailing space.
  */
 function emitChildren(
   children: JSXChild[],
   out: TemplateBuilder,
   ctx: TransformContext,
   rawtextTag: string | undefined,
-  trimTrailingText = false,
   foreign = false,
 ): void {
-  const last = children[children.length - 1];
   const rawPlan = rawtextTag !== undefined && rawTextPlanEnabled(ctx);
   if (rawPlan) out.beginRawText(rawtextTag);
   for (const child of children) {
@@ -1304,10 +1288,7 @@ function emitChildren(
       // Mirrors what the dynamic path does at runtime, so precompiled output
       // is byte-identical. `TemplateBuilder.static` handles the
       // template-literal metacharacters (backtick, `${`, `\`) for all branches.
-      const collapsed =
-        trimTrailingText && child === last
-          ? collapseJsxWhitespace(child.value).replace(RE_TRAILING_SPACE, "")
-          : collapseJsxWhitespace(child.value);
+      const collapsed = collapseJsxWhitespace(child.value);
       if (rawtextTag && ctx.compatibility) {
         // Compatibility mode: entities stay verbatim, matching Deno's own precompile,
         // an HTML parser never decodes entities inside rawtext anyway.
@@ -1387,7 +1368,6 @@ function emitChildren(
             out,
             ctx,
             rawtextTagOf(tag, foreign, ctx),
-            ctx.compatibility,
             foreignAfter(tag, foreign),
           );
           if (rawtextTagOf(tag, foreign, ctx)) out.endRawText(ctx);
@@ -1403,7 +1383,7 @@ function emitChildren(
         out.hole(replaced, true, "d");
       }
     } else if (child.type === "JSXFragment") {
-      emitChildren(child.children, out, ctx, rawtextTag, false, foreign);
+      emitChildren(child.children, out, ctx, rawtextTag, foreign);
     } else if (child.type === "JSXSpreadChild") {
       const exprText = `[...(${processExpressionForJsx(child.expression, ctx)})]`;
       if (rawPlan) out.rawTextHole(exprText);

@@ -1295,7 +1295,11 @@ describe("precompileTransform", () => {
         if (JSON.stringify(ours) !== JSON.stringify(c.trace)) diverged.push(c.label);
       });
 
-      expect(diverged).toEqual([]);
+      // One deliberate divergence: Deno right-trims the text that ends an
+      // element, we keep the space (see "trailing text is kept" below). The
+      // four cases that exercise it are named here so a new divergence, or
+      // this one silently disappearing, both fail.
+      expect(diverged).toEqual(["trailing text", "padded text", "multi-line", "tabs"]);
     });
   });
 
@@ -1383,28 +1387,31 @@ describe("precompileTransform", () => {
     });
   });
 
-  describe("trailing text, and what each mode does with it", () => {
-    // Deno's precompile right-trims the text that ends an element. Measured
-    // against 2.9.2 and 2.9.6: `<span>a </span>` → `["<span>a</span>"]`, and a trailing
-    // element, expression or fragment does not trigger it.
+  describe("trailing text is kept, in both modes", () => {
+    // Deno's precompile right-trims the text that ends an element (measured
+    // against 2.9.2 and 2.9.6: `<span>a </span>` → `<span>a</span>`). That
+    // defect is not reproduced: the space is rendered by an HTML parser, and
+    // a precompiled page must give the same bytes as the runtime path.
     const TAB = String.fromCharCode(9);
 
-    it("compatibility mode right-trims the text that ends an element", () => {
-      expect(transform("const a = <span>x </span>;")).toContain("`<span>x</span>`");
-      expect(transform("const a = <div>  x  </div>;")).toContain("`<div>  x</div>`");
-      expect(transform("const a = <div> </div>;")).toContain("`<div></div>`");
+    it("compatibility mode keeps the trailing space, unlike Deno", () => {
+      expect(transform("const a = <span> / </span>;")).toContain("`<span> / </span>`");
+      expect(transform("const a = <span>x </span>;")).toContain("`<span>x </span>`");
+      expect(transform("const a = <div>  x  </div>;")).toContain("`<div>  x  </div>`");
+      expect(transform("const a = <div> </div>;")).toContain("`<div> </div>`");
       expect(transform("const a = <svg><script>var a = 1; </script></svg>;")).toContain(
-        "`<svg><script>var a = 1;</script></svg>`",
+        "`<svg><script>var a = 1; </script></svg>`",
       );
-      expect(transform(`const a = <div>${TAB}x${TAB}</div>;`)).toContain(`\`<div>${TAB}x</div>\``);
+      expect(transform(`const a = <div>${TAB}x${TAB}</div>;`)).toContain(
+        `\`<div>${TAB}x${TAB}</div>\``,
+      );
     });
 
-    it("…and only for a text node in last position", () => {
-      // A trailing element keeps the space in front of it, and so does a
-      // trailing hole or fragment: Deno emits the same.
-      expect(transform("const a = <div>x <b>y</b></div>;")).toContain("`<div>x <b>y</b></div>`");
-      expect(transform("const a = <div>x {y}</div>;")).toContain("`<div>x ${");
-      expect(transform("const a = <div>x <>y </></div>;")).toContain("`<div>x y </div>`");
+    it("leading and repeated spaces, and text next to an expression, survive", () => {
+      expect(transform("const a = <span>  x</span>;")).toContain("`<span>  x</span>`");
+      expect(transform("const a = <span>x   y </span>;")).toContain("`<span>x   y </span>`");
+      expect(transform("const a = <div>x {y} </div>;")).toContain("} </div>`");
+      expect(transform('const a = <span>{" / "}</span>;')).toContain('jsxEscape(" / ")');
     });
 
     it("the vincle dialect keeps it, like the JSX rule and the runtime path", () => {
