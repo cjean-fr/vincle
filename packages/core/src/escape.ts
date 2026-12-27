@@ -1,4 +1,10 @@
-import { ERR_FUNCTION_AS_TEXT, ERR_VNODE_AS_TEXT, vincleError } from "./errors.js";
+import {
+  ERR_FUNCTION_AS_TEXT,
+  ERR_RAWTEXT_PATTERN,
+  ERR_VNODE_AS_TEXT,
+  vincleError,
+  vincleTypeError,
+} from "./errors.js";
 import { isRawString, isRawUrl, isVNode } from "./types.js";
 
 const RE_ESCAPE_HTML = /[&<>]/;
@@ -104,7 +110,8 @@ export function compileRawtextRule(
   escape: string,
 ): RawtextRule {
   // An empty or missing pattern matches without advancing a global scan.
-  if (!pattern) throw new Error(`Missing or empty rawtext pattern for ${tag}`);
+  if (!pattern)
+    throw vincleTypeError(`Missing or empty rawtext pattern for ${tag}`, ERR_RAWTEXT_PATTERN);
   return {
     detect: new RegExp(pattern, "i"),
     scan: new RegExp(pattern, "gi"),

@@ -110,6 +110,14 @@ describe("compileRawtextRule", () => {
       expect(() => compileRawtextRule("script", pattern, "\\u003c")).toThrow(
         "Missing or empty rawtext pattern for script",
       );
+      let thrown: unknown;
+      try {
+        compileRawtextRule("script", pattern, "\\u003c");
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(TypeError);
+      expect(thrown).toMatchObject({ code: "ERR_VINCLE_RAWTEXT_PATTERN" });
     }
   });
 });

@@ -76,6 +76,7 @@ The codes are not exported: compare against the string, as you would an
 | `ERR_VINCLE_VOID_CHILDREN`           | content inside a void element (`<br>`, `<img>`, …)                |
 | `ERR_VINCLE_DANGEROUS_HTML`          | `dangerouslySetInnerHTML.__html` is not a string                  |
 | `ERR_VINCLE_AMBIGUOUS_HTML_CHILDREN` | an HTML tag has both children and `dangerouslySetInnerHTML`       |
+| `ERR_VINCLE_RAWTEXT_PATTERN`         | a rawtext rule compiled with a missing or empty pattern           |
 | `ERR_VINCLE_FUNCTION_ATTR`           | a function passed as an attribute value                           |
 | `ERR_VINCLE_VNODE_AS_TEXT`           | a component interpolated where text belongs                       |
 | `ERR_VINCLE_FUNCTION_AS_TEXT`        | a function interpolated where text belongs                        |
@@ -87,7 +88,7 @@ The codes are not exported: compare against the string, as you would an
 | `ERR_VINCLE_CONTEXT_UNSET`           | `Scope.get()` read a value never set in scope                     |
 | `ERR_VINCLE_CONTEXT_CHILDREN`        | a context `Consumer` whose children is not a function             |
 
-The first three are `TypeError`s; every other code on this page is a plain
+The first five are `TypeError`s; every other code on this page is a plain
 `Error`.
 
 ### `@vincle/flow`
