@@ -548,20 +548,24 @@ export function serializeAttr(key: string, value: unknown): RawString {
  */
 function soloFragment(key: string, meta: AttrMeta, value: unknown): string {
   if (value === null || value === undefined) return "";
-  // `defaultValue`/`defaultChecked` are React-only props, like `ref`: no HTML
-  // attribute bears those names, and a static render has no uncontrolled state
-  // for them to seed. Dropped, not converted to `value`/`checked` — the author
-  // writes those for that, and `@vincle/no-default-value` /
-  // `@vincle/no-default-checked` say so at author time. Judged by the resolved
-  // name too: the precompile transform hands this serializer the HTML name
-  // (`defaultvalue`), the runtime path the authored one.
+  // `defaultValue`/`defaultChecked` and the `suppress*Warning` pair are
+  // React-only props, like `ref`: no HTML attribute bears those names, a
+  // static render has no uncontrolled state for the `default*` pair to seed,
+  // and nothing hydrates or warns for the `suppress*` pair to silence.
+  // Dropped, not converted to `value`/`checked` — the author writes those for
+  // that, and the matching `@vincle/no-*` lint rules say so at author time.
+  // Judged by the resolved name too: the precompile transform hands this
+  // serializer the HTML name (`defaultvalue`), the runtime path the authored
+  // one.
   if (
     key === "children" ||
     key === "key" ||
     key === "ref" ||
     key === "dangerouslySetInnerHTML" ||
     meta.name === "defaultvalue" ||
-    meta.name === "defaultchecked"
+    meta.name === "defaultchecked" ||
+    meta.name === "suppresshydrationwarning" ||
+    meta.name === "suppresscontenteditablewarning"
   )
     return "";
   // The validity gate matters here as much as in the batch path: a name reaching
@@ -612,7 +616,9 @@ export function serializePlanAttr(meta: AttrMeta, value: unknown, urlList = fals
     meta.name === "key" ||
     meta.name === "ref" ||
     meta.name === "defaultvalue" ||
-    meta.name === "defaultchecked"
+    meta.name === "defaultchecked" ||
+    meta.name === "suppresshydrationwarning" ||
+    meta.name === "suppresscontenteditablewarning"
   )
     return "";
   if (!meta.valid) return "";
@@ -662,7 +668,13 @@ export function buildAttrs(attrs: Record<string, unknown>, tag: string): string 
     const meta = attrMeta(key);
     const attrName = meta.name;
     // React-only prop, dropped like `ref` (see `soloFragment`).
-    if (attrName === "defaultvalue" || attrName === "defaultchecked") continue;
+    if (
+      attrName === "defaultvalue" ||
+      attrName === "defaultchecked" ||
+      attrName === "suppresshydrationwarning" ||
+      attrName === "suppresscontenteditablewarning"
+    )
+      continue;
     // `Object.hasOwn`, not `in`: `in` traverses the prototype, so an attribute
     // resolving to an `Object.prototype` key (`<div Constructor="x" />`) is
     // dropped instead of falling back to the native one already present.

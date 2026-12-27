@@ -7,6 +7,8 @@ import { noJavascriptUrls } from "./rules/no-javascript-urls.js";
 import { noReactHooks } from "./rules/no-react-hooks.js";
 import { noReactImports } from "./rules/no-react-imports.js";
 import { noRefs } from "./rules/no-refs.js";
+import { noSuppressContentEditableWarning } from "./rules/no-suppress-content-editable-warning.js";
+import { noSuppressHydrationWarning } from "./rules/no-suppress-hydration-warning.js";
 import { noSuspenseRid } from "./rules/no-suspense-rid.js";
 import { noUnsafeEventHandlers } from "./rules/no-unsafe-event-handlers.js";
 
@@ -20,6 +22,8 @@ const rules = {
   "no-refs": noRefs,
   "no-default-value": noDefaultValue,
   "no-default-checked": noDefaultChecked,
+  "no-suppress-hydration-warning": noSuppressHydrationWarning,
+  "no-suppress-content-editable-warning": noSuppressContentEditableWarning,
   "no-suspense-rid": noSuspenseRid,
   "no-global-jsx-namespace": noGlobalJsxNamespace,
 };
@@ -62,6 +66,8 @@ const configs = {
       // just without the initial value its author expected.
       [`${PREFIX}/no-default-value`]: "warn",
       [`${PREFIX}/no-default-checked`]: "warn",
+      [`${PREFIX}/no-suppress-hydration-warning`]: "warn",
+      [`${PREFIX}/no-suppress-content-editable-warning`]: "warn",
       [`${PREFIX}/no-suspense-rid`]: "error",
       [`${PREFIX}/no-global-jsx-namespace`]: "error",
     },

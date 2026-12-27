@@ -1658,9 +1658,9 @@ describe("precompileTransform", () => {
       expect(emitted()).toContain('<div ${jsxAttr("title", t)}>');
     });
 
-    it("routes static key/ref/defaultValue/defaultChecked through jsxAttr so the runtime drops them", async () => {
+    it("routes static key/ref and React-only props through jsxAttr so the runtime drops them", async () => {
       const outputPath = join(TMP, `output-${Math.random().toString(36).slice(2)}.ts`);
-      const code = `export const x = <input key="k1" ref="r1" defaultValue="1" defaultChecked title="ok" />`;
+      const code = `export const x = <input key="k1" ref="r1" defaultValue="1" defaultChecked suppressHydrationWarning suppressContentEditableWarning title="ok" />`;
       const result = precompileTransform(code, "/src/app.tsx", {
         runtimeSource: RT,
       });
@@ -1668,6 +1668,8 @@ describe("precompileTransform", () => {
       expect(result!.code).toContain('jsxAttr("ref", "r1")');
       expect(result!.code).toContain('jsxAttr("defaultValue", "1")');
       expect(result!.code).toContain('jsxAttr("defaultChecked", true)');
+      expect(result!.code).toContain('jsxAttr("suppressHydrationWarning", true)');
+      expect(result!.code).toContain('jsxAttr("suppressContentEditableWarning", true)');
       writeFileSync(outputPath, result!.code);
       const mod = (await import(outputPath)) as { x: { value: string } };
       // The template has Deno's shape: a space per hole in the static text,

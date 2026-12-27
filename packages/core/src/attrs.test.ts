@@ -86,6 +86,10 @@ describe("serializeAttr: the value taxonomy", () => {
     ["defaultvalue", "1", ""],
     ["defaultChecked", true, ""],
     ["defaultchecked", true, ""],
+    ["suppressHydrationWarning", true, ""],
+    ["suppresshydrationwarning", true, ""],
+    ["suppressContentEditableWarning", true, ""],
+    ["suppresscontenteditablewarning", true, ""],
     ["dangerouslySetInnerHTML", "x", ""],
     ['x"><script>alert(1)</script>', "y", ""],
     ["a b", "y", ""],
@@ -146,13 +150,25 @@ describe("buildAttrs URL safety", () => {
     expect(r).toContain('class="foo"');
   });
 
-  test("defaultValue, defaultChecked and ref are dropped, not rendered", () => {
+  test("React-only props and ref are dropped, not rendered", () => {
     expect(
-      buildAttrs({ defaultValue: "1", defaultChecked: true, ref: "r", title: "ok" }, "input"),
+      buildAttrs(
+        {
+          defaultValue: "1",
+          defaultChecked: true,
+          suppressHydrationWarning: true,
+          suppressContentEditableWarning: true,
+          ref: "r",
+          title: "ok",
+        },
+        "input",
+      ),
     ).toBe(' title="ok"');
     // The plan serializer judges by the resolved name the transform emitted.
     expect(serializePlanAttr(attrMeta("defaultChecked"), true)).toBe("");
     expect(serializePlanAttr(attrMeta("defaultValue"), "1")).toBe("");
+    expect(serializePlanAttr(attrMeta("suppressHydrationWarning"), true)).toBe("");
+    expect(serializePlanAttr(attrMeta("suppressContentEditableWarning"), true)).toBe("");
   });
 
   test("blocks vbscript: href", () => {
