@@ -277,20 +277,35 @@ import http from "node:http";
 
 declare function Page(): JSX.Element;
 
+const headers = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Transfer-Encoding": "chunked",
+};
+
 http
-  .createServer(async (_req, res) => {
-    const stream = renderToStream(() => <Page />, NativeAdapter);
-    res.writeHead(200, {
-      "Content-Type": "text/html; charset=utf-8",
-      "Transfer-Encoding": "chunked",
-    });
+  .createServer(async (req, res) => {
+    // A HEAD response carries no body: rendering it would be work nobody reads.
+    if (req.method === "HEAD") {
+      res.writeHead(200, headers);
+      res.end();
+      return;
+    }
+    // Nothing reads the stream once the client is gone, so stop the render with it.
+    const stop = new AbortController();
+    res.on("close", () => stop.abort());
+    const stream = renderToStream(() => <Page />, NativeAdapter, { signal: stop.signal });
+    res.writeHead(200, headers);
     for await (const chunk of stream) {
+      if (res.destroyed) break;
       res.write(chunk);
     }
     res.end();
   })
   .listen(3000);
 ```
+
+Without the signal, a client that leaves mid-page only stops the writes: the
+render keeps going, and a fragment that streams its own events never ends.
 
 ### Load content in place
 
