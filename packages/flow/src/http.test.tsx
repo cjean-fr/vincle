@@ -1,3 +1,5 @@
+import type { JSX } from "@vincle/core";
+
 import { raw } from "@vincle/core";
 import { describe, it, expect } from "bun:test";
 
@@ -351,5 +353,85 @@ describe("HTTP negotiation (decoupled from the adapter)", () => {
       expect(res.headers.get("content-type")).toContain("text/html");
       expect(await res.text()).toContain("<script>");
     });
+  });
+
+  describe("a server that discards the response body", () => {
+    /** A page whose fragment never resolves, so only a stop can end the render. */
+    const endlessPage = (onSignal: (signal: AbortSignal) => void) => () => (
+      <html>
+        <body>
+          <p>shell</p>
+          <Defer target="patch">
+            {(signal) => {
+              onSignal(signal);
+              return new Promise<never>(() => {});
+            }}
+          </Defer>
+        </body>
+      </html>
+    );
+    const start = (page: () => JSX.Element) =>
+      Bun.serve({ port: 0, fetch: (req: Request) => serve(req, page, NativeAdapter) });
+
+    it("stops the render of a HEAD request", async () => {
+      const aborted = Promise.withResolvers<void>();
+      const server = start(
+        endlessPage((signal) =>
+          signal.addEventListener("abort", () => aborted.resolve(), { once: true }),
+        ),
+      );
+      try {
+        const res = await fetch(`http://localhost:${server.port}/`, { method: "HEAD" });
+        expect(res.status).toBe(200);
+        expect(res.body).toBeNull();
+        await aborted.promise;
+      } finally {
+        server.stop(true);
+      }
+    }, 1000);
+
+    it("answers a HEAD request without waiting for the shell render", async () => {
+      const gate = Promise.withResolvers<void>();
+      async function SlowShell() {
+        await gate.promise;
+        return <p>slow shell</p>;
+      }
+      const server = start(() => (
+        <html>
+          <body>
+            <SlowShell />
+          </body>
+        </html>
+      ));
+      try {
+        const res = await fetch(`http://localhost:${server.port}/`, { method: "HEAD" });
+        expect(res.status).toBe(200);
+      } finally {
+        gate.resolve();
+        server.stop(true);
+      }
+    }, 1000);
+
+    it("stops the render when the client leaves mid-stream", async () => {
+      const started = Promise.withResolvers<void>();
+      const aborted = Promise.withResolvers<void>();
+      const server = start(
+        endlessPage((signal) => {
+          started.resolve();
+          signal.addEventListener("abort", () => aborted.resolve(), { once: true });
+        }),
+      );
+      const client = new AbortController();
+      try {
+        const res = await fetch(`http://localhost:${server.port}/`, { signal: client.signal });
+        const reader = res.body!.getReader();
+        expect(new TextDecoder().decode((await reader.read()).value)).toContain("shell");
+        await started.promise;
+        client.abort();
+        await aborted.promise;
+      } finally {
+        server.stop(true);
+      }
+    }, 1000);
   });
 });
